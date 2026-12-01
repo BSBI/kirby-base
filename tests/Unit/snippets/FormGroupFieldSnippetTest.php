@@ -94,6 +94,23 @@ final class FormGroupFieldSnippetTest extends TestCase
         }
     }
 
+    /**
+     * A long option that wraps lines up under its own first line, not under the
+     * box: each label is a block beside the floated box (bsbi-web #996).
+     */
+    #[DataProvider('groupSnippets')]
+    public function testOptionsWrapUnderTheirOwnFirstLine(string $type): void
+    {
+        $html = $this->render($type, new ResolvedFormField(
+            type: $type,
+            name: 'support',
+            label: 'Do you need any further support?',
+            options: ['Help using the DDb (e.g. writing bespoke queries to answer specific questions)', 'Other'],
+        ));
+
+        $this->assertSame(2, substr_count($html, 'form-check-label fs-6 d-block overflow-hidden'));
+    }
+
     #[DataProvider('groupSnippets')]
     public function testRequiredMarkerIsInsideTheLegend(string $type): void
     {

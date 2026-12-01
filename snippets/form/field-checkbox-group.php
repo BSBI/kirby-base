@@ -20,6 +20,7 @@ use BSBI\WebBase\forms\ResolvedFormField;
         'value'           => $option,
         'checked'         => $field->isSelected($option),
         'labelLayout'     => 'small',
+        'hangingIndent'   => true,
         'required'        => $field->required && $index === 0,
     ]);
 endforeach; ?>

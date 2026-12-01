@@ -22,6 +22,7 @@ foreach ($options as $index => $option) :
         'checkboxOrRadio' => 'checkbox',
         'value'           => $option,
         'labelLayout'     => 'small',
+        'hangingIndent'   => true,
         'required'        => $required && $index === 0,
     ]);
 endforeach;
