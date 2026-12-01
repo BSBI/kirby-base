@@ -50,6 +50,17 @@ else:
 endif;
 
 
+// $hangingIndent: a label that wraps lines up under its own first line rather
+// than running back under the box. The label is a block beside the floated box
+// (overflow-hidden starts a new formatting context), so the box keeps
+// Bootstrap's alignment with the first line. Horizontal spacing only: a block's
+// vertical padding would push the text below the box.
+$labelSpacing = 'p-1 m-1';
+if (!empty($hangingIndent)) :
+    $labelClass .= ' d-block overflow-hidden';
+    $labelSpacing = 'px-1 mx-1';
+endif;
+
 if ($labelLayout !== 'badge') : ?>
 <div class="form-check">
 <?php endif ?>
@@ -75,7 +86,7 @@ if ($labelLayout !== 'badge') : ?>
     style=" background-color: <?=$backgroundColour?>; color: <?=$foregroundColour?>;"
     <?php endif ?>
     title="<?=$labelTitle?>"
-    class="p-1 m-1 <?=$labelClass?> <?=$rounded?>"
+    class="<?=$labelSpacing?> <?=$labelClass?> <?=$rounded?>"
 >
     <?=$label ?>
 </label>
