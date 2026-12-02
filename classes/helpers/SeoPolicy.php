@@ -57,4 +57,18 @@ final class SeoPolicy
     {
         return in_array($template, $noindexTemplates, true);
     }
+
+    /**
+     * The canonical URL of a page: its own URL with no query string, except
+     * the page number of a paginated listing beyond the first, since each
+     * page of a listing shows different items.
+     *
+     * @param string $pageUrl the page's URL, without a query string
+     * @param int $paginationPage the listing page being shown (1 or less for the first)
+     * @return string
+     */
+    public static function canonicalUrl(string $pageUrl, int $paginationPage): string
+    {
+        return $paginationPage > 1 ? $pageUrl . '?page=' . $paginationPage : $pageUrl;
+    }
 }

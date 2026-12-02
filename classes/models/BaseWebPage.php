@@ -34,8 +34,14 @@ class BaseWebPage extends BaseModel
     /** @var bool Whether this page is the site's homepage */
     protected bool $isHomePage = false;
 
-    /** @var array<string, string> WebSite JSON-LD properties (homepage only; empty elsewhere) */
+    /** @var array<string, mixed> WebSite JSON-LD properties (homepage only; empty elsewhere) */
     protected array $websiteJsonLd = [];
+
+    /** @var array<string, mixed> The page's schema.org graph (empty when not built) */
+    protected array $pageJsonLd = [];
+
+    /** The page's canonical URL ('' for none) */
+    protected string $canonicalUrl = '';
 
     /**
      * @var string
@@ -239,7 +245,7 @@ class BaseWebPage extends BaseModel
 
     /**
      * Get the WebSite JSON-LD properties (empty except on the homepage)
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
     public function getWebsiteJsonLd(): array
     {
@@ -248,12 +254,62 @@ class BaseWebPage extends BaseModel
 
     /**
      * Set the WebSite JSON-LD properties
-     * @param array<string, string> $websiteJsonLd
+     * @param array<string, mixed> $websiteJsonLd
      * @return self
      */
     public function setWebsiteJsonLd(array $websiteJsonLd): self
     {
         $this->websiteJsonLd = $websiteJsonLd;
+        return $this;
+    }
+
+    /**
+     * Get the page's schema.org graph: what the page is and who published it
+     * @return array<string, mixed> empty when not built
+     */
+    public function getPageJsonLd(): array
+    {
+        return $this->pageJsonLd;
+    }
+
+    /**
+     * Set the page's schema.org graph
+     * @param array<string, mixed> $pageJsonLd
+     * @return self
+     */
+    public function setPageJsonLd(array $pageJsonLd): self
+    {
+        $this->pageJsonLd = $pageJsonLd;
+        return $this;
+    }
+
+    /**
+     * Whether the page has a canonical URL to declare
+     * @return bool
+     */
+    public function hasCanonicalUrl(): bool
+    {
+        return $this->canonicalUrl !== '';
+    }
+
+    /**
+     * Get the page's canonical URL: the one address search engines and AI
+     * tools should credit for this content
+     * @return string '' for none
+     */
+    public function getCanonicalUrl(): string
+    {
+        return $this->canonicalUrl;
+    }
+
+    /**
+     * Set the page's canonical URL
+     * @param string $canonicalUrl
+     * @return self
+     */
+    public function setCanonicalUrl(string $canonicalUrl): self
+    {
+        $this->canonicalUrl = $canonicalUrl;
         return $this;
     }
 

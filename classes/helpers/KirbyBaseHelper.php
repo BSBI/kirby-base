@@ -232,7 +232,8 @@ abstract class KirbyBaseHelper
                 $page->template()->name()
             );
 
-            $siteIdentity = new SiteIdentity($this->fieldReader, $this->site);
+            $publisher = $this->getPublisherIdentity();
+            $siteIdentity = new SiteIdentity($this->fieldReader, $this->site, $publisher);
             $webPage->setHtmlTitle($siteIdentity->buildHtmlTitle($pageTitle, $page->isHomePage()));
             $webPage->setSiteName($siteIdentity->getSiteName());
             $webPage->setIsHomePage($page->isHomePage());
@@ -349,6 +350,8 @@ abstract class KirbyBaseHelper
             }
 
             $webPage->setLanguages($this->getLanguages());
+
+            $this->setPageAttribution($page, $webPage, $siteIdentity->getSiteName(), $publisher);
 
             $webPage->setRequiresCookieConsent($this->requiresCookieConstent());
 
@@ -5540,6 +5543,108 @@ abstract class KirbyBaseHelper
             $additionalRules,
             $siteRestricted
         );
+    }
+
+    #endregion
+
+    #region ATTRIBUTION
+
+    /**
+     * The organisation publishing the site, from the 'publisher' config option.
+     * See documentation/attribution.md.
+     *
+     * Invalid config is logged and emailed like other errors, and the page
+     * renders without publisher details rather than failing.
+     *
+     * @return PublisherIdentity|null null when none is configured (or the config is invalid)
+     */
+    protected function getPublisherIdentity(): ?PublisherIdentity
+    {
+        try {
+            return PublisherIdentity::fromConfig($this->kirby->option('publisher'));
+        } catch (\InvalidArgumentException $e) {
+            $this->reportAttributionConfigError($e);
+            return null;
+        }
+    }
+
+    /**
+     * Give a page what search engines and AI tools need to credit it: its
+     * canonical URL and its schema.org graph. See documentation/attribution.md.
+     *
+     * Skipped on the error page and on pages showing a password form, whose
+     * content is not what is being shown.
+     *
+     * @param Page $page the Kirby page
+     * @param BaseWebPage $webPage the page model, with its description and breadcrumb already set
+     * @param string $siteName the public site name
+     * @param PublisherIdentity|null $publisher the site's publisher, if configured
+     * @return void
+     * @throws KirbyRetrievalException if the revisedDate field cannot be read
+     */
+    private function setPageAttribution(
+        Page $page,
+        BaseWebPage $webPage,
+        string $siteName,
+        ?PublisherIdentity $publisher
+    ): void {
+        if ($page->template()->name() === 'error' || $webPage->isPasswordProtected()) {
+            return;
+        }
+
+        $paginationPage = $this->kirby->request()->get('page', 1);
+        // The home page's URL is the bare site URL; end it with '/' to match the WebSite node
+        $pageUrl = $page->isHomePage() ? rtrim($page->url(), '/') . '/' : $page->url();
+        $canonicalUrl = SeoPolicy::canonicalUrl(
+            $pageUrl,
+            is_numeric($paginationPage) ? (int)$paginationPage : 1
+        );
+        $webPage->setCanonicalUrl($canonicalUrl);
+
+        $config = $this->kirby->option('structuredData', []);
+        try {
+            $builder = StructuredDataBuilder::fromConfig(
+                is_array($config) ? $config : [],
+                $publisher,
+                $this->site->url(),
+                $siteName
+            );
+        } catch (\InvalidArgumentException $e) {
+            $this->reportAttributionConfigError($e);
+            return;
+        }
+
+        $breadcrumb = [];
+        foreach ($webPage->getBreadcrumb()->getListItems() as $link) {
+            $breadcrumb[] = ['name' => $link->getTitle(), 'url' => $link->getUrl()];
+        }
+
+        $revised = $this->getPageFieldAsString($page, 'revisedDate');
+        $dateModified = $revised !== '' ? $revised : $page->modified('c', 'date');
+
+        $webPage->setPageJsonLd($builder->pageGraph(
+            $canonicalUrl,
+            $page->title()->toString(),
+            $webPage->getDescription(),
+            $page->intendedTemplate()->name(),
+            is_string($dateModified) ? $dateModified : null,
+            (new HtmlLangResolver($this->kirby))->code(),
+            $breadcrumb,
+            $page->isHomePage()
+        ));
+    }
+
+    /**
+     * Log and email invalid attribution config.
+     *
+     * @param \InvalidArgumentException $e
+     * @return void
+     */
+    private function reportAttributionConfigError(\InvalidArgumentException $e): void
+    {
+        $message = 'Invalid publisher/structuredData config: ' . $e->getMessage();
+        $this->writeToErrorLog($message);
+        $this->sendErrorEmail(new KirbyRetrievalException($message));
     }
 
     #endregion

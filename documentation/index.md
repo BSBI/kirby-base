@@ -155,6 +155,12 @@ AI training, SEO tools, scrapers) may read the site, set in the `crawlers` confi
 `tabs/ai-access` tab. Pages needing a login or password are closed to every crawler automatically.
 See [Crawlers, AI and robots.txt](crawlers.md).
 
+## Attribution (canonical links and structured data)
+
+Every page gets a canonical link and a schema.org graph (page type by template, publisher, breadcrumb, revised
+date) so search engines and AI tools credit and link to it. Set the `publisher` and `structuredData` config
+options. See [Attribution](attribution.md).
+
 ## Share previews (Open Graph)
 
 The header's `og:description`, the text social media and chat apps show under a shared

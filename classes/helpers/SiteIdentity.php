@@ -23,10 +23,12 @@ final readonly class SiteIdentity
     /**
      * @param KirbyFieldReader $fieldReader Reads the site fields
      * @param Site $site The Kirby site (fallback title and canonical URL)
+     * @param PublisherIdentity|null $publisher The organisation publishing the site, if configured
      */
     public function __construct(
         private KirbyFieldReader $fieldReader,
         private Site $site,
+        private ?PublisherIdentity $publisher = null,
     ) {
     }
 
@@ -77,20 +79,29 @@ final readonly class SiteIdentity
      * Google a short form beats having it pick one, but an empty value would
      * be noise.
      *
-     * @return array<string, string> JSON-LD properties, ready to json_encode
+     * It carries a stable `@id` (the site URL + '#website') that every page's
+     * structured data points at with `isPartOf`, and names the publisher when
+     * one is configured.
+     *
+     * @return array<string, mixed> JSON-LD properties, ready to json_encode
      */
     public function getWebsiteJsonLd(): array
     {
+        $url = $this->site->url() . '/';
         $jsonLd = [
             '@context' => 'https://schema.org',
             '@type'    => 'WebSite',
+            '@id'      => $url . '#website',
             'name'     => $this->getSiteName(),
         ];
         $shortName = $this->getSiteShortName();
         if ($shortName !== '') {
             $jsonLd['alternateName'] = $shortName;
         }
-        $jsonLd['url'] = $this->site->url() . '/';
+        $jsonLd['url'] = $url;
+        if ($this->publisher !== null) {
+            $jsonLd['publisher'] = $this->publisher->reference();
+        }
         return $jsonLd;
     }
 
@@ -102,7 +113,7 @@ final readonly class SiteIdentity
      * element — json_encode alone would emit it verbatim. Kept here rather
      * than in the snippet so the guarantee is unit-tested.
      *
-     * @param array<string, string> $jsonLd The JSON-LD properties
+     * @param array<string, mixed> $jsonLd The JSON-LD properties
      * @return string Script-safe JSON
      */
     public static function encodeJsonLd(array $jsonLd): string

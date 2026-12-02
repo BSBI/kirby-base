@@ -75,6 +75,8 @@ These are registered in `blueprints.php`.
 - **Authentication:** Role-based access control and per-page password protection via `permissions` tab blueprint
 - **Crawler policy:** robots.txt is generated from the `crawlers` config option and the `tabs/ai-access` tab
 (`CrawlerPolicy`, `CrawlerPageScanner`, `RobotsTxtBuilder`) — see `documentation/crawlers.md`. Don't hand-edit robots rules.
+- **Attribution:** canonical links and per-page schema.org graphs from the `publisher` and `structuredData` config
+options (`PublisherIdentity`, `StructuredDataBuilder`) — see `documentation/attribution.md`.
 - **Image handling:** Responsive images with srcset generation, WebP conversion, and image bank support
 
 ## Making changes

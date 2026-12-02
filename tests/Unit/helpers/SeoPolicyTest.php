@@ -82,4 +82,17 @@ final class SeoPolicyTest extends TestCase
     {
         self::assertFalse(SeoPolicy::isNoindexTemplate('order', []));
     }
+
+    public function testCanonicalUrlIsThePageUrlWithoutAQueryString(): void
+    {
+        self::assertSame('https://example.org/guides', SeoPolicy::canonicalUrl('https://example.org/guides', 1));
+    }
+
+    public function testCanonicalUrlKeepsTheListingPageBeyondTheFirst(): void
+    {
+        // Each page of a paginated listing is its own canonical page: pointing
+        // page 2 at page 1 would hide everything listed after page 1.
+        self::assertSame('https://example.org/news?page=3', SeoPolicy::canonicalUrl('https://example.org/news', 3));
+        self::assertSame('https://example.org/news', SeoPolicy::canonicalUrl('https://example.org/news', 0));
+    }
 }

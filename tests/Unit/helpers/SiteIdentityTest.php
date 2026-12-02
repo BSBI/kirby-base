@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BSBI\WebBase\Tests\Unit\helpers;
 
 use BSBI\WebBase\helpers\KirbyFieldReader;
+use BSBI\WebBase\helpers\PublisherIdentity;
 use BSBI\WebBase\helpers\SiteIdentity;
 use Kirby\Cms\App;
 use PHPUnit\Framework\TestCase;
@@ -120,18 +121,37 @@ final class SiteIdentityTest extends TestCase
         $this->assertArrayNotHasKey('alternateName', $jsonLd);
     }
 
+    public function testWebsiteJsonLdHasAStableIdForPagesToReferTo(): void
+    {
+        $jsonLd = $this->identity(['title' => 'T'])->getWebsiteJsonLd();
+
+        $this->assertSame($jsonLd['url'] . '#website', $jsonLd['@id']);
+        $this->assertArrayNotHasKey('publisher', $jsonLd);
+    }
+
+    public function testWebsiteJsonLdNamesTheConfiguredPublisher(): void
+    {
+        $publisher = PublisherIdentity::fromConfig(['name' => 'Example Society', 'url' => 'https://example.org']);
+
+        $jsonLd = $this->identity(['title' => 'T'], $publisher)->getWebsiteJsonLd();
+
+        $this->assertSame(['@id' => 'https://example.org/#organization'], $jsonLd['publisher']);
+    }
+
     /**
      * Builds a SiteIdentity over an App with the given virtual site content.
      *
      * @param array<string, string> $siteContent Site content fields (title, siteName, …)
+     * @param PublisherIdentity|null $publisher The configured publisher, if any
      */
-    private function identity(array $siteContent): SiteIdentity
+    private function identity(array $siteContent, ?PublisherIdentity $publisher = null): SiteIdentity
     {
         $site = self::$kirby->site()->clone(['content' => $siteContent]);
 
         return new SiteIdentity(
             new KirbyFieldReader(self::$kirby, $site),
-            $site
+            $site,
+            $publisher
         );
     }
 }
