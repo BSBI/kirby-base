@@ -5513,10 +5513,28 @@ abstract class KirbyBaseHelper
      * the kirby-base defaults are used instead, because an error response for
      * robots.txt can make search engines stop crawling the whole site.
      *
+     * Building it reads every page, so the result is kept (RobotsTxtCache):
+     * for 'crawlers.cacheMinutes', and until any page or the site changes.
+     *
      * @param string $additionalRules extra lines for the '*' group (the robots-txt-additional snippet)
      * @return string
      */
     public function getRobotsTxt(string $additionalRules = ''): string
+    {
+        return RobotsTxtCache::forSite($this->kirby)->get(
+            (string)$this->kirby->language()?->code(),
+            $additionalRules,
+            fn (): string => $this->buildRobotsTxt($additionalRules)
+        );
+    }
+
+    /**
+     * Build robots.txt from the crawler policy and every page. See getRobotsTxt().
+     *
+     * @param string $additionalRules
+     * @return string
+     */
+    private function buildRobotsTxt(string $additionalRules): string
     {
         $config = $this->kirby->option('crawlers', []);
         try {

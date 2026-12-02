@@ -14,4 +14,5 @@ declare(strict_types=1);
 use BSBI\WebBase\helpers\KirbyInternalHelper;
 
 ?>
-<?= (new KirbyInternalHelper())->getRobotsTxt(snippet('robots-txt-additional', [], true)) ?>
+<?php $additional = snippet('robots-txt-additional', [], true) ?>
+<?= (new KirbyInternalHelper())->getRobotsTxt(is_string($additional) ? $additional : '') ?>
