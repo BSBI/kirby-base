@@ -55,8 +55,8 @@ Create it in Cloudflare: **My Profile → API Tokens → Create Token → Custom
   traffic figures, and account-level analytics isn't needed.
 - **Zone resources:** your zone only.
 
-A leaked token can then only read that zone's analytics. Commit a `cloudflare.example.php` with an empty token;
-bsbi-docs has one to copy.
+A leaked token can then only read that zone's analytics. Commit a `cloudflare.example.php` with an empty token:
+copy [examples/cloudflare.example.php](examples/cloudflare.example.php).
 
 ### 3. A daily cron job
 

@@ -148,6 +148,11 @@ redirectToFile function, e.g:
 There is a route set for sitemap.xml to generate a sitemap.  It will ignore all templates in the config field 
 sitemapExclude
 
+## Crawlers, attribution and stats: setting up a site
+
+[site-setup.md](site-setup.md) is a checklist for turning on the crawler policy, attribution,
+Fathom and Cloudflare features below on a site, including what to do on each server.
+
 ## robots.txt
 
 robots.txt is built from the site's crawler policy: which audiences (search engines, AI answering a question,

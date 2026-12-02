@@ -44,7 +44,7 @@ return [
   else and change nothing. Fathom shows the token once.
 - **Add the file on each server by hand.** Deploys come through git, so the file won't arrive
   with them, the same as `turnstile.php`. Commit a `fathom.example.php` with an empty token so
-  the next person knows what's needed. bsbi-docs has one to copy.
+  the next person knows what's needed: copy [examples/fathom.example.php](examples/fathom.example.php).
 - **Without the file,** the site works normally. Only the reports are unavailable.
 
 ## The Stats panel
