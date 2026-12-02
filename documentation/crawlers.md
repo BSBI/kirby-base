@@ -182,7 +182,8 @@ Apple, Perplexity, Meta) say they honour it, but some crawlers ignore it.
   content, whoever is asking. The crawler policy then also closes the page in robots.txt, but
   that is a courtesy, not the protection.
 - **To stop crawlers that ignore robots.txt,** block or rate-limit them on the server or at
-  the CDN (for example Cloudflare's bot controls). That isn't something kirby-base can do.
+  the CDN (for example Cloudflare's bot controls). That isn't something kirby-base can do, but
+  it can show how often it happens: see [Cloudflare crawler figures](cloudflare.md).
 - **Some changes don't take effect at once.** Crawlers keep a copy of robots.txt, often for up
   to a day, so changes aren't instant. And anything a model has already been trained on stays
   in it.

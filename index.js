@@ -4065,6 +4065,298 @@ panel.plugin('open-foundations/kirby-base', {
       `
     },
 
+    'k-site-stats-view': {
+      props: ['configured', 'notice', 'updated', 'periods', 'aiMonths', 'crawlerAudiences', 'robotsUrl', 'fathomUrl', 'cloudflare'],
+      data: function () {
+        return {
+          current: {
+            notice: this.notice,
+            updated: this.updated,
+            periods: this.periods || [],
+            aiMonths: this.aiMonths || [],
+            crawlerAudiences: this.crawlerAudiences || [],
+            cloudflare: this.cloudflare || { configured: false, notice: '', months: [] }
+          },
+          refreshing: false,
+          // the latest finished month, if there is one
+          crawlerSelected: ((this.cloudflare || {}).months || []).length > 1 ? 1 : 0,
+          // the latest finished month, if there is one
+          selected: (this.aiMonths || []).length > 1 ? 1 : 0
+        }
+      },
+      computed: {
+        month: function () {
+          return this.current.aiMonths[this.selected] || null;
+        },
+        periodReports: function () {
+          const icons = { 'Today': 'clock', 'This month': 'calendar', 'This year': 'chart' };
+          const self = this;
+          return this.current.periods.map(function (p) {
+            return {
+              label: p.label + ': visitors',
+              value: self.n(p.visitors),
+              info: self.n(p.pageviews) + ' page views',
+              icon: icons[p.label] || 'users',
+              theme: 'info'
+            };
+          });
+        },
+        monthReports: function () {
+          const m = this.month;
+          if (!m) {
+            return [];
+          }
+          return [
+            { label: 'From AI tools', value: this.n(m.aiVisitsByDomain), info: m.aiSharePercent + '% of ' + this.n(m.totalVisits) + ' visits', icon: 'ai', theme: m.aiVisitsByDomain > 0 ? 'positive' : 'passive' },
+            { label: "Fathom's AI count", value: this.n(m.aiVisitsByFathom), info: this.n(m.chatGptTaggedVisits) + ' tagged by ChatGPT', icon: 'ai', theme: 'passive' },
+            { label: 'From search engines', value: this.n(m.searchVisitsTotal), info: 'for comparison', icon: 'search', theme: 'info' }
+          ];
+        },
+        crawlerMonth: function () {
+          return this.current.cloudflare.months[this.crawlerSelected] || null;
+        },
+        maxShare: function () {
+          return Math.max.apply(null, this.current.aiMonths.map(function (m) { return Number(m.aiSharePercent) || 0; }).concat([0.0001]));
+        }
+      },
+      methods: {
+        refresh: async function () {
+          this.refreshing = true;
+          try {
+            const data = await this.$api.post('site-stats/refresh');
+            this.current = {
+              notice: data.notice,
+              updated: data.updated,
+              periods: data.periods || [],
+              aiMonths: data.aiMonths || [],
+              crawlerAudiences: data.crawlerAudiences || [],
+              cloudflare: data.cloudflare || { configured: false, notice: '', months: [] }
+            };
+          } catch (error) {
+            this.$panel.notification.error('The stats could not be refreshed: ' + error.message);
+          } finally {
+            this.refreshing = false;
+          }
+        },
+        n: function (value) {
+          return Number(value || 0).toLocaleString('en-GB');
+        },
+        monthLabel: function (value) {
+          const parts = String(value).split('-');
+          return new Date(Number(parts[0]), Number(parts[1]) - 1, 1)
+            .toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+        },
+        entries: function (map) {
+          return Object.keys(map || {}).map(function (key) { return { name: key, visits: map[key] }; });
+        },
+        traffic: function (key) {
+          const m = this.crawlerMonth;
+          return m && m.audiences && m.audiences[key]
+            ? m.audiences[key]
+            : { requests: 0, blockedByCloudflare: 0, refusedByServer: 0, againstRobots: 0, unverified: 0 };
+        },
+        perVisit: function (c) {
+          if (!c.crawls) {
+            return '–';
+          }
+          if (!c.visits) {
+            return 'no visits';
+          }
+          return '1 visit per ' + this.n(Math.round(c.crawls / c.visits)) + ' requests';
+        },
+        decisionClass: function (a) {
+          if (a.decision.indexOf('To decide') === 0) {
+            return 'is-undecided';
+          }
+          return a.open ? 'is-open' : 'is-closed';
+        }
+      },
+      template: `
+        <k-panel-inside class="k-site-stats-view">
+          <k-header>
+            Stats
+            <template #buttons>
+              <k-button
+                v-if="fathomUrl"
+                :link="fathomUrl"
+                target="_blank"
+                icon="open"
+                text="See more on the Fathom dashboard"
+                size="sm"
+                variant="filled"
+              />
+              <k-button
+                v-if="configured"
+                icon="refresh"
+                :text="refreshing ? 'Refreshing…' : 'Refresh'"
+                size="sm"
+                variant="filled"
+                :disabled="refreshing"
+                @click="refresh"
+              />
+            </template>
+          </k-header>
+
+          <k-text v-if="current.updated" theme="help">Fathom figures as of {{ current.updated }}.</k-text>
+          <k-box v-if="current.notice" theme="notice" :text="current.notice" />
+
+          <!-- Visitors and page views -->
+          <section v-if="current.periods.length" class="k-site-stats-section">
+            <h2><k-icon type="users" /> Visitors and page views</h2>
+            <k-stats :reports="periodReports" size="huge" />
+          </section>
+
+          <!-- Visits from AI tools -->
+          <section v-if="current.aiMonths.length" class="k-site-stats-section k-site-stats-card">
+            <h2><k-icon type="ai" /> Visits from AI tools</h2>
+            <p class="k-site-stats-help">People who clicked through from an AI tool's answer. A floor, not a total: clicks from AI apps often arrive with no referrer. Select a month for its detail.</p>
+            <div class="k-site-stats-table-wrap">
+              <table class="k-site-stats-table">
+                <thead>
+                  <tr>
+                    <th>Month</th>
+                    <th class="is-num">All visits</th>
+                    <th class="is-num">From AI tools</th>
+                    <th>Share</th>
+                    <th class="is-num">Fathom's AI count</th>
+                    <th class="is-num">ChatGPT-tagged</th>
+                    <th class="is-num">From search engines</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(m, i) in current.aiMonths"
+                    :key="m.month"
+                    :class="{ 'is-selected': i === selected }"
+                    tabindex="0"
+                    @click="selected = i"
+                    @keydown.enter="selected = i"
+                  >
+                    <td>{{ monthLabel(m.month) }}<span v-if="m.partial" class="k-site-stats-dim"> (so far)</span></td>
+                    <td class="is-num">{{ n(m.totalVisits) }}</td>
+                    <td class="is-num"><strong>{{ n(m.aiVisitsByDomain) }}</strong></td>
+                    <td>
+                      <span class="k-site-stats-bar"><span :style="{ width: (Number(m.aiSharePercent) / maxShare * 100) + '%' }"></span></span>
+                      {{ m.aiSharePercent }}%
+                    </td>
+                    <td class="is-num">{{ n(m.aiVisitsByFathom) }}</td>
+                    <td class="is-num">{{ n(m.chatGptTaggedVisits) }}</td>
+                    <td class="is-num">{{ n(m.searchVisitsTotal) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <template v-if="month">
+              <h3 class="k-site-stats-month">{{ monthLabel(month.month) }}<span v-if="month.partial" class="k-site-stats-dim"> (so far)</span></h3>
+              <k-stats :reports="monthReports" />
+              <div class="k-site-stats-detail">
+                <div>
+                  <h4>By AI tool</h4>
+                  <div v-for="row in entries(month.aiDomainVisits)" :key="row.name" class="k-site-stats-row" :class="{ 'is-zero': !row.visits }">
+                    <span>{{ row.name }}</span><span>{{ n(row.visits) }}</span>
+                  </div>
+                </div>
+                <div>
+                  <h4>Fathom's AI classification</h4>
+                  <div v-for="row in entries(month.aiSourceVisits)" :key="row.name" class="k-site-stats-row">
+                    <span>{{ row.name }}</span><span>{{ n(row.visits) }}</span>
+                  </div>
+                  <p v-if="!entries(month.aiSourceVisits).length" class="k-site-stats-dim">None recorded</p>
+                </div>
+                <div>
+                  <h4>Pages AI visitors land on</h4>
+                  <div v-for="row in entries(month.aiLandingPages)" :key="row.name" class="k-site-stats-row">
+                    <span class="is-path">{{ row.name }}</span><span>{{ n(row.visits) }}</span>
+                  </div>
+                  <p v-if="!entries(month.aiLandingPages).length" class="k-site-stats-dim">None recorded</p>
+                </div>
+              </div>
+            </template>
+          </section>
+
+          <!-- AI crawlers -->
+          <section v-if="current.crawlerAudiences.length" class="k-site-stats-section k-site-stats-card">
+            <h2><k-icon type="shield" /> AI crawlers</h2>
+            <p class="k-site-stats-help">What the site's robots.txt asks each kind of crawler. Crawlers don't run Fathom, so their visits aren't counted above; Cloudflare sees them. Set in the 'crawlers' config option; pages can override in their AI access tab.</p>
+            <k-box v-if="current.cloudflare.notice" theme="notice" :text="current.cloudflare.notice" />
+            <div v-if="current.cloudflare.months.length" class="k-site-stats-months">
+              <k-button
+                v-for="(m, i) in current.cloudflare.months"
+                :key="m.month"
+                :text="monthLabel(m.month) + (m.partial ? ' (so far)' : '')"
+                size="sm"
+                :variant="i === crawlerSelected ? 'filled' : 'dimmed'"
+                :theme="i === crawlerSelected ? 'info' : null"
+                @click="crawlerSelected = i"
+              />
+            </div>
+            <p v-if="crawlerMonth" class="k-site-stats-help">
+              Requests from Cloudflare, saved daily: {{ crawlerMonth.daysCovered }} of {{ crawlerMonth.daysInMonth }} day(s) saved for this month.
+              <span v-if="crawlerMonth.incompleteDays.length"> {{ crawlerMonth.incompleteDays.length }} day(s) hit Cloudflare's row limit, so the figures for them are too low.</span>
+              Figures count only requests Cloudflare verified as that crawler. "Unverified" requests used a crawler's name without being verified: mostly scanners pretending to be Googlebot and the like, though some genuine crawlers aren't on Cloudflare's verified list.
+            </p>
+            <div class="k-site-stats-table-wrap">
+              <table class="k-site-stats-table">
+                <thead>
+                  <tr>
+                    <th>Audience</th>
+                    <th>Site decision</th>
+                    <th class="is-num">Known bots</th>
+                    <template v-if="crawlerMonth">
+                      <th class="is-num">Requests</th>
+                      <th class="is-num">Fetched against robots.txt</th>
+                      <th class="is-num">Blocked by Cloudflare</th>
+                      <th class="is-num" title="Refused by the web server itself, such as the hosting company's firewall">Refused by the server</th>
+                      <th class="is-num" title="Requests using a crawler's name that Cloudflare couldn't verify">Unverified</th>
+                    </template>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="a in current.crawlerAudiences" :key="a.key">
+                    <td class="is-label">{{ a.label }}</td>
+                    <td><span class="k-site-stats-pill" :class="decisionClass(a)">{{ a.decision }}</span></td>
+                    <td class="is-num">{{ a.bots }}</td>
+                    <template v-if="crawlerMonth">
+                      <td class="is-num">{{ n(traffic(a.key).requests) }}</td>
+                      <td class="is-num"><span :class="{ 'k-site-stats-warn': traffic(a.key).againstRobots > 0 }">{{ n(traffic(a.key).againstRobots) }}</span></td>
+                      <td class="is-num">{{ n(traffic(a.key).blockedByCloudflare) }}</td>
+                      <td class="is-num"><span :class="{ 'k-site-stats-warn': a.open && traffic(a.key).refusedByServer > 0 }">{{ n(traffic(a.key).refusedByServer) }}</span></td>
+                      <td class="is-num k-site-stats-dim">{{ n(traffic(a.key).unverified) }}</td>
+                    </template>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div v-if="crawlerMonth" class="k-site-stats-detail">
+              <div>
+                <h4>Crawlers</h4>
+                <div v-for="(b, token) in crawlerMonth.bots" :key="token" class="k-site-stats-row">
+                  <span>{{ token }}</span><span>{{ n(b.requests) }}<span v-if="b.refusedByServer" class="k-site-stats-dim"> · {{ n(b.refusedByServer) }} refused by server</span><span v-if="b.againstRobots" class="k-site-stats-warn"> · {{ n(b.againstRobots) }} against robots.txt</span></span>
+                </div>
+                <p v-if="!Object.keys(crawlerMonth.bots).length" class="k-site-stats-dim">None recorded</p>
+              </div>
+              <div>
+                <h4>Pages fetched against robots.txt</h4>
+                <div v-for="row in entries(crawlerMonth.pagesAgainstRobots)" :key="row.name" class="k-site-stats-row">
+                  <span class="is-path">{{ row.name }}</span><span>{{ n(row.visits) }}</span>
+                </div>
+                <p v-if="!entries(crawlerMonth.pagesAgainstRobots).length" class="k-site-stats-dim">None recorded</p>
+              </div>
+              <div>
+                <h4>Crawls per click-through</h4>
+                <div v-for="c in crawlerMonth.companies" :key="c.name" class="k-site-stats-row" :class="{ 'is-zero': !c.crawls }">
+                  <span>{{ c.name }}</span><span>{{ perVisit(c) }}</span>
+                </div>
+                <p class="k-site-stats-dim">Requests from each company's crawlers, against visitors from its AI tool (Fathom).</p>
+              </div>
+            </div>
+            <k-button :link="robotsUrl" target="_blank" icon="open" text="View robots.txt" size="sm" variant="filled" class="k-site-stats-robots" />
+          </section>
+        </k-panel-inside>
+      `
+    },
     'k-index-stats-view': {
       props: ['searchStats', 'contentIndexes', 'imageBankStats', 'fileLinkStats'],
       data: function () {

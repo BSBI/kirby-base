@@ -161,6 +161,16 @@ Every page gets a canonical link and a schema.org graph (page type by template, 
 date) so search engines and AI tools credit and link to it. Set the `publisher` and `structuredData` config
 options. See [Attribution](attribution.md).
 
+## Fathom Analytics and AI referrals
+
+The `base/fathom-analytics` snippet reads the site ID from the `fathom` config option. With an API token in a
+gitignored `site/config/fathom.php`, `bin/fathom-ai-report.php` reports the visits arriving from AI tools each
+month. See [Fathom Analytics and AI referrals](fathom.md) for setup and the measurement process.
+
+With a Cloudflare zone ID and Analytics-read token in the `cloudflare` option, the Stats area also shows what
+crawlers actually fetch, including requests against robots.txt, saved daily by
+`bin/cloudflare-crawler-snapshot.php`. See [Cloudflare crawler figures](cloudflare.md).
+
 ## Share previews (Open Graph)
 
 The header's `og:description`, the text social media and chat apps show under a shared

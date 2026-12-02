@@ -39,6 +39,7 @@ use BSBI\WebBase\helpers\maintenance\MaintenanceRegistry;
 use BSBI\WebBase\helpers\maintenance\MediaCleanupTask;
 use BSBI\WebBase\helpers\maintenance\UuidCachePopulateTask;
 use BSBI\WebBase\helpers\maintenance\DanglingReferenceAuditTask;
+use BSBI\WebBase\helpers\StatsPanel;
 use Kirby\Cms\App as Kirby;
 use Kirby\Cms\File;
 use Kirby\Exception\PermissionException;
@@ -967,6 +968,27 @@ if (option('contentIndex.showIndexStatsPanel', false)) {
             ],
         ];
     };
+}
+
+// Stats panel area — opt-in via fathom.showPanel config. Registered straight after
+// Indexes so it sits below it in the side menu. Visitors and page views from Fathom,
+// visits from AI tools and the crawler policy; see documentation/fathom.md.
+$pluginConfig['options']['cache.fathom'] = true;
+if (StatsPanel::isEnabled(option('fathom'))) {
+    if (!array_key_exists('areas', $pluginConfig)) {
+        $pluginConfig['areas'] = [];
+    }
+    $pluginConfig['areas'][StatsPanel::SLUG] = function () {
+        return StatsPanel::area(kirby());
+    };
+    // $pluginConfig always defines api.routes (above), so append directly.
+    $pluginConfig['api']['routes'][] = [
+        'pattern' => StatsPanel::SLUG . '/refresh',
+        'method'  => 'POST',
+        'action'  => function () {
+            return StatsPanel::dashboardProps(kirby(), true);
+        },
+    ];
 }
 
 // Form library panel area — opt-in via forms.libraryPanel config. A side-menu

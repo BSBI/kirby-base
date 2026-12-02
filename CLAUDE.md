@@ -77,6 +77,12 @@ These are registered in `blueprints.php`.
 (`CrawlerPolicy`, `CrawlerPageScanner`, `RobotsTxtBuilder`) — see `documentation/crawlers.md`. Don't hand-edit robots rules.
 - **Attribution:** canonical links and per-page schema.org graphs from the `publisher` and `structuredData` config
 options (`PublisherIdentity`, `StructuredDataBuilder`) — see `documentation/attribution.md`.
+- **Fathom Analytics:** tracking snippet plus the monthly AI referral report (`FathomClient`, `AiReferralReport`,
+`bin/fathom-ai-report.php`) and an opt-in Stats Panel area (`StatsPanel`, `StatsDashboard`, `fathom.showPanel`); the API
+token lives in a gitignored `site/config/fathom.php` — see `documentation/fathom.md`.
+- **Cloudflare crawler figures:** what crawlers fetch, and how often against robots.txt, in the Stats area
+(`CloudflareClient`, `CrawlerTrafficReport`, `RobotsTxtMatcher`, `bin/cloudflare-crawler-snapshot.php`, daily cron);
+token in a gitignored `site/config/cloudflare.php` — see `documentation/cloudflare.md`.
 - **Image handling:** Responsive images with srcset generation, WebP conversion, and image bank support
 
 ## Making changes
