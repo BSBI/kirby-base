@@ -73,6 +73,8 @@ These are registered in `blueprints.php`.
 - **Forms:** Form builder with CSRF and Cloudflare Turnstile CAPTCHA support; submissions stored as Kirby pages
 - **File archive:** Permanent URLs for downloadable files via `file_link` controller/template
 - **Authentication:** Role-based access control and per-page password protection via `permissions` tab blueprint
+- **Crawler policy:** robots.txt is generated from the `crawlers` config option and the `tabs/ai-access` tab
+(`CrawlerPolicy`, `CrawlerPageScanner`, `RobotsTxtBuilder`) — see `documentation/crawlers.md`. Don't hand-edit robots rules.
 - **Image handling:** Responsive images with srcset generation, WebP conversion, and image bank support
 
 ## Making changes

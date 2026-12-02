@@ -92,6 +92,7 @@ return [
     'tabs/info' => __DIR__ . '/blueprints/tabs/info.yml',
     'tabs/scheduled' => __DIR__ . '/blueprints/tabs/scheduled.yml',
     'tabs/permissions' => __DIR__ . '/blueprints/tabs/permissions.yml',
+    'tabs/ai-access' => __DIR__ . '/blueprints/tabs/ai-access.yml',
 
     //layout blueprints
     'layouts/page' => __DIR__ . '/blueprints/layouts/page.yml',

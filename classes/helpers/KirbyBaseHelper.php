@@ -5499,6 +5499,51 @@ abstract class KirbyBaseHelper
 
     #endregion
 
+    #region CRAWLERS
+
+    /**
+     * The site's robots.txt, built from the 'crawlers' config option, each
+     * page's AI access fields and which pages need a login or password.
+     * See documentation/crawlers.md.
+     *
+     * Invalid 'crawlers' config is logged and emailed like other errors, and
+     * the kirby-base defaults are used instead, because an error response for
+     * robots.txt can make search engines stop crawling the whole site.
+     *
+     * @param string $additionalRules extra lines for the '*' group (the robots-txt-additional snippet)
+     * @return string
+     */
+    public function getRobotsTxt(string $additionalRules = ''): string
+    {
+        $config = $this->kirby->option('crawlers', []);
+        try {
+            $policy = CrawlerPolicy::fromConfig(is_array($config) ? $config : []);
+        } catch (\InvalidArgumentException $e) {
+            $message = 'Invalid crawlers config, using defaults: ' . $e->getMessage();
+            $this->writeToErrorLog($message);
+            $this->sendErrorEmail(new KirbyRetrievalException($message));
+            $policy = CrawlerPolicy::fromConfig([]);
+        }
+
+        try {
+            $siteRestricted = $this->getSiteFieldAsString('requiredRoles') !== '';
+        } catch (KirbyRetrievalException) {
+            $siteRestricted = false;
+        }
+
+        $nodes = (new CrawlerPageScanner($this->kirby->option('templatePasswords', [])))
+            ->scan($this->site->index());
+
+        return (new RobotsTxtBuilder($policy))->build(
+            $nodes,
+            $this->site->url() . '/sitemap.xml',
+            $additionalRules,
+            $siteRestricted
+        );
+    }
+
+    #endregion
+
     #region MISC
 
     /**

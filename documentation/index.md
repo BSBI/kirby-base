@@ -150,8 +150,10 @@ sitemapExclude
 
 ## robots.txt
 
-There is a route set up for robots.txt excluding the kirby folders and search/login folder, plus AI bots.  To add 
-additional elements to the robots.txt, create a snippet called robots-txt-additional
+robots.txt is built from the site's crawler policy: which audiences (search engines, AI answering a question,
+AI training, SEO tools, scrapers) may read the site, set in the `crawlers` config option and per page with the
+`tabs/ai-access` tab. Pages needing a login or password are closed to every crawler automatically.
+See [Crawlers, AI and robots.txt](crawlers.md).
 
 ## Share previews (Open Graph)
 
