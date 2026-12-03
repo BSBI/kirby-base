@@ -93,6 +93,7 @@ return [
     'tabs/scheduled' => __DIR__ . '/blueprints/tabs/scheduled.yml',
     'tabs/permissions' => __DIR__ . '/blueprints/tabs/permissions.yml',
     'tabs/ai-access' => __DIR__ . '/blueprints/tabs/ai-access.yml',
+    'tabs/page-stats' => __DIR__ . '/blueprints/tabs/page-stats.yml',
 
     //layout blueprints
     'layouts/page' => __DIR__ . '/blueprints/layouts/page.yml',

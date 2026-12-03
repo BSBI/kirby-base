@@ -1,0 +1,7 @@
+# A page's own Fathom figures (bsbi-web #1021). See documentation/fathom.md.
+# Add to a page blueprint with:  stats: tabs/page-stats
+label: Stats
+icon: chart
+sections:
+  pageStats:
+    type: pagestats
