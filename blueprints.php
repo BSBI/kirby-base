@@ -94,6 +94,12 @@ return [
     'tabs/permissions' => __DIR__ . '/blueprints/tabs/permissions.yml',
     'tabs/ai-access' => __DIR__ . '/blueprints/tabs/ai-access.yml',
     'tabs/page-stats' => __DIR__ . '/blueprints/tabs/page-stats.yml',
+    'tabs/info-and-stats' => __DIR__ . '/blueprints/tabs/info-and-stats.yml',
+    'tabs/permissions-and-ai-access' => __DIR__ . '/blueprints/tabs/permissions-and-ai-access.yml',
+    'sections/page-info' => __DIR__ . '/blueprints/sections/page-info.yml',
+    'sections/permissions' => __DIR__ . '/blueprints/sections/permissions.yml',
+    'sections/ai-access' => __DIR__ . '/blueprints/sections/ai-access.yml',
+    'sections/page-stats' => __DIR__ . '/blueprints/sections/page-stats.yml',
 
     //layout blueprints
     'layouts/page' => __DIR__ . '/blueprints/layouts/page.yml',

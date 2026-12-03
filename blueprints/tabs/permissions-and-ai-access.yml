@@ -1,0 +1,15 @@
+# The Permissions tab with the page's AI access alongside (bsbi-web #1021):
+# who may see the page, and which AI crawlers may read it. One tab instead of
+# two, for sites whose page blueprints have many tabs.
+# Add to a page blueprint with:  permissions: tabs/permissions-and-ai-access
+label: Permissions
+icon: lock
+columns:
+  people:
+    width: 1/2
+    sections:
+      permissions: sections/permissions
+  crawlers:
+    width: 1/2
+    sections:
+      aiAccess: sections/ai-access

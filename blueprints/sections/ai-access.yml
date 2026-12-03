@@ -1,0 +1,32 @@
+# Per-page decisions for the two AI audiences in the crawler policy, reusable
+# in other tabs (tabs/ai-access, tabs/permissions-and-ai-access).
+# See documentation/crawlers.md.
+type: fields
+fields:
+  aiAccessInfo:
+    type: info
+    theme: info
+    text: >
+      These settings apply to this page, its files and every page below it,
+      unless a page below sets its own. Pages that need a login or password are
+      always closed to every crawler, whatever is chosen here.
+  aiAnswering:
+    label: AI answering a question
+    type: radio
+    help: A person asks an AI tool a question; it looks this page up and links back to it.
+    default: inherit
+    options:
+      inherit: Same as the page above (or the site default)
+      open: Open
+      closed: Closed
+      undecided: To decide (treated as closed until decided, unless the site is set otherwise)
+  aiTraining:
+    label: AI training
+    type: radio
+    help: This page is collected to train an AI model, with no link back.
+    default: inherit
+    options:
+      inherit: Same as the page above (or the site default)
+      open: Open
+      closed: Closed
+      undecided: To decide (treated as closed until decided, unless the site is set otherwise)

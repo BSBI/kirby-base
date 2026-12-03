@@ -1,0 +1,16 @@
+# The Info tab with the page's own Fathom figures alongside (bsbi-web #1021),
+# for sites whose page blueprints have many tabs: one tab instead of two, so
+# the Stats tab doesn't push a blueprint's own tabs into the Panel's "…" menu.
+# The figures are fetched only when this tab is opened.
+# Add to a page blueprint with:  info: tabs/info-and-stats
+label: Info
+icon: info
+columns:
+  details:
+    width: 1/2
+    sections:
+      infoSection: sections/page-info
+  figures:
+    width: 1/2
+    sections:
+      pageStats: sections/page-stats
