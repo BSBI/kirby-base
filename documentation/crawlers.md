@@ -51,7 +51,8 @@ Two rules hold whatever the config says:
 - **Pages that need a login or password are closed to every crawler,** together with their
   files and every page below them. That covers `requiredRoles` (while it is in force),
   the page `password` field and `templatePasswords`. A whole-site `requiredRoles` closes the
-  whole site.
+  whole site. By default each such page is listed by path; `'listRestrictedPages' => false`
+  leaves them out (see [Keeping login pages' addresses private](#keeping-login-pages-addresses-private)).
 
 ## What you get if you do nothing
 
@@ -117,8 +118,29 @@ and you get the default.
     // How long the built robots.txt is kept, in minutes (default 60; 0 builds it
     // on every request). See "Checking and maintaining it".
     'cacheMinutes' => 60,
+
+    // List pages that need a login or password as closed (default true). false
+    // leaves them out, so their addresses aren't published in robots.txt.
+    'listRestrictedPages' => true,
 ],
 ```
+
+### Keeping login pages' addresses private
+
+robots.txt is public, so listing each page that needs a login also publishes its address
+(for example `/about/governance/finance-committee-meeting-sep-2026`). It doesn't protect
+the page: the login does that, and a crawler asking for it gets the login or password form
+instead of the content.
+
+`'listRestrictedPages' => false` leaves those pages out. They are still never given an
+`Allow` line, even under a page whose AI access is open. Two things to know first:
+
+- **Keep `/media/` closed** (it is in the defaults). Each listed page also closes its files
+  folder under `/media/pages/…`; without the listing, only a closed `/media/` keeps crawlers
+  off a restricted page's files if they are linked from somewhere public. Neither stops a
+  person with the address: Kirby's media files aren't behind the login.
+- Crawlers that try a restricted page get the login or password form, and the Stats area
+  counts them as normal requests, not as "against robots.txt".
 
 The config is checked strictly. An unknown audience, a mistyped decision, or a bot name with
 a space in it all raise an error. That error is logged and emailed, and robots.txt falls back
@@ -143,7 +165,7 @@ These are starting points to adapt, not rules.
 
 This removes `/media/` from the closed list. Images and PDFs on public pages can then appear
 in search and AI answers, while files on restricted pages stay closed (see the restricted-pages
-rule above).
+rule above), unless `listRestrictedPages` is false.
 
 **A site that sells or licenses its content:** leave `ai-answering` open for the public
 "front door" pages, close `ai-training`, and close the paid sections either with
@@ -192,8 +214,9 @@ Apple, Perplexity, Meta) say they honour it, but some crawlers ignore it.
 
 - **To protect content, restrict access to it.** Use `requiredRoles`, a page password or
   `templatePasswords`. A protected page returns a login or password form instead of the
-  content, whoever is asking. The crawler policy then also closes the page in robots.txt, but
-  that is a courtesy, not the protection.
+  content, whoever is asking. The crawler policy then also lists the page as closed in
+  robots.txt (unless `listRestrictedPages` is false), but that is a courtesy, not the
+  protection.
 - **To stop crawlers that ignore robots.txt,** block or rate-limit them on the server or at
   the CDN (for example Cloudflare's bot controls). That isn't something kirby-base can do, but
   it can show how often it happens: see [Cloudflare crawler figures](cloudflare.md).

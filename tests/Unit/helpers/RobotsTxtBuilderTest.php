@@ -201,6 +201,23 @@ final class RobotsTxtBuilderTest extends TestCase
         self::assertStringNotContainsString('Allow: /members/news', $robots);
     }
 
+    public function testRestrictedPagesCanBeLeftOutSoTheirAddressesStayPrivate(): void
+    {
+        // The login protects them; listing them only publishes their addresses
+        // (bsbi-web #1019). Their descendants still get no Allow line.
+        $robots = $this->build(
+            ['audiences' => ['ai-answering' => 'open'], 'listRestrictedPages' => false],
+            [
+                $this->node('/committee-meeting', restricted: true),
+                $this->node('/committee-meeting/minutes', '/committee-meeting', answering: AccessDecision::Open),
+                $this->node('/plants'),
+            ]
+        );
+
+        self::assertStringNotContainsString('committee-meeting', $robots);
+        self::assertContains('Disallow: /media/', $this->groupFor($robots, '*'));
+    }
+
     public function testRestrictedPathsAreRepeatedInEverySpecificGroup(): void
     {
         $robots = $this->build(

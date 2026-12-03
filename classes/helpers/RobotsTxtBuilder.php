@@ -70,7 +70,8 @@ final readonly class RobotsTxtBuilder
 
     /**
      * The paths closed to every crawler: configured paths, then each
-     * restricted page (topmost only, as descendants follow by prefix).
+     * restricted page (topmost only, as descendants follow by prefix) unless
+     * the site has chosen not to list them.
      *
      * @param list<CrawlerPageNode> $nodes
      * @return array{0: array<string, true>, 1: list<string>} restricted page paths, and Disallow lines
@@ -86,7 +87,7 @@ final readonly class RobotsTxtBuilder
                 continue;
             }
             $restricted[$node->path] = true;
-            if (!$parentRestricted) {
+            if (!$parentRestricted && $this->policy->listsRestrictedPages()) {
                 foreach ($this->patterns($node) as $pattern) {
                     $lines[] = 'Disallow: ' . $pattern;
                 }

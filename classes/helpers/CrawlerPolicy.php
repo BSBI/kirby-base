@@ -24,11 +24,14 @@ use InvalidArgumentException;
  *         'disallowPaths'  => [...],     // technical paths (replaces the defaults)
  *         'protectedPaths' => [...],     // extra paths closed to every crawler
  *         'contentSignal'  => true,      // emit a Content-Signal line
+ *         'listRestrictedPages' => true, // false: leave login pages out of robots.txt
  *     ],
  *
  * Two rules hold whatever the config says: no audience is ever more open than
- * Everyone, and pages that need a login or password are closed to every
- * crawler (RobotsTxtBuilder applies the second).
+ * Everyone, and pages that need a login or password are never opened to a
+ * crawler. By default RobotsTxtBuilder also lists those pages as closed;
+ * 'listRestrictedPages' => false leaves them out, so their addresses aren't
+ * published (the login still keeps crawlers out).
  */
 final readonly class CrawlerPolicy
 {
@@ -148,6 +151,7 @@ final readonly class CrawlerPolicy
      * @param array<string, AccessDecision> $botAccess per-bot overrides
      * @param list<string> $disallowPaths paths closed to every crawler
      * @param bool $emitContentSignal whether to emit a Content-Signal line
+     * @param bool $listRestrictedPages whether pages needing a login are listed as closed
      */
     private function __construct(
         private array $audiences,
@@ -156,6 +160,7 @@ final readonly class CrawlerPolicy
         private array $botAccess,
         private array $disallowPaths,
         private bool $emitContentSignal,
+        private bool $listRestrictedPages = true,
     ) {
     }
 
@@ -209,7 +214,33 @@ final readonly class CrawlerPolicy
             $botAccess,
             array_values(array_unique([...$disallow, ...$protected])),
             ($config['contentSignal'] ?? true) !== false,
+            self::listRestrictedPagesOption($config),
         );
+    }
+
+    /**
+     * @param array<mixed> $config
+     * @return bool
+     * @throws InvalidArgumentException if the option is set to anything but true or false
+     */
+    private static function listRestrictedPagesOption(array $config): bool
+    {
+        $value = $config['listRestrictedPages'] ?? true;
+        if (!is_bool($value)) {
+            throw new InvalidArgumentException('crawlers.listRestrictedPages must be true or false');
+        }
+        return $value;
+    }
+
+    /**
+     * Whether pages needing a login or password are listed in robots.txt as
+     * closed. When not, they are still never given an Allow line.
+     *
+     * @return bool
+     */
+    public function listsRestrictedPages(): bool
+    {
+        return $this->listRestrictedPages;
     }
 
     /**
