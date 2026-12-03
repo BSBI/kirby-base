@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BSBI\WebBase\Tests\Unit\helpers;
 
+use BSBI\WebBase\helpers\RobotsTxtCache;
+
 use BSBI\WebBase\helpers\KirbyInternalHelper;
 use Kirby\Cms\App;
 use Kirby\Filesystem\Dir;
@@ -23,7 +25,6 @@ final class RobotsTxtCacheSiteTest extends TestCase
         self::$root = sys_get_temp_dir() . '/kb-robots-cache-' . uniqid();
         Dir::make(self::$root . '/content/public');
         file_put_contents(self::$root . '/content/public/default.txt', 'Title: Public');
-        $hooks = require dirname(__DIR__, 3) . '/hooks.php';
         new App([
             'roots' => [
                 'index'   => self::$root,
@@ -36,10 +37,7 @@ final class RobotsTxtCacheSiteTest extends TestCase
                 // The plugin isn't registered here, so Kirby reads the plain cache key.
                 'cache.open-foundations.kirby-base.robots' => ['type' => 'memory'],
             ],
-            'hooks' => [
-                'page.*:after' => $hooks['page.*:after'],
-                'site.*:after' => $hooks['site.*:after'],
-            ],
+            'hooks' => RobotsTxtCache::hooks(),
         ]);
         App::instance()->impersonate('kirby');
     }
@@ -65,8 +63,9 @@ final class RobotsTxtCacheSiteTest extends TestCase
         App::instance()->site()->purge();
         self::assertSame($before, $this->robotsTxt());
 
-        // Changed through Kirby, the hook drops the kept copy.
-        App::instance()->page('public')?->update(['password' => 'secret']);
+        // Changed through Kirby, the hook drops the kept copy. (A different
+        // password: saving the one already on disk changes nothing, so keeps it.)
+        App::instance()->page('public')?->update(['password' => 'another-secret']);
         self::assertStringContainsString('Disallow: /public', $this->robotsTxt());
     }
 }
