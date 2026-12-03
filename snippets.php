@@ -15,6 +15,7 @@ return [
     'base/structured-data' => __DIR__ . '/snippets/structured-data.php',
     'base/on-this-page' => __DIR__ . '/snippets/on-this-page.php',
     'base/fathom-analytics' => __DIR__ . '/snippets/fathom-analytics.php',
+    'base/fathom-event' => __DIR__ . '/snippets/fathom-event.php',
     'base/related-content' => __DIR__ . '/snippets/related-content.php',
     'base/favicon' => __DIR__ . '/snippets/favicon.php',
     'base/footer' => __DIR__ . '/snippets/footer.php',
