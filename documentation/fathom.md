@@ -117,6 +117,37 @@ tabs:
   the form first, with or without `https://`, in Fathom's hostname report: a wrong value gives
   every page zero.
 
+## Events
+
+Record an outcome, such as a purchase, a booking or a sign-up, as a Fathom event. Fathom then
+shows which pages and sources lead to it.
+
+```php
+use BSBI\WebBase\helpers\FathomEvent;
+use BSBI\WebBase\helpers\FathomEventOnce;
+
+if ($orderIsComplete && (new FathomEventOnce(kirby()->session()))->claim('order:' . $orderId)) {
+    snippet('base/fathom-event', [
+        'event'       => new FathomEvent('Shop purchase', FathomEvent::pence($total)),
+        'removeQuery' => ['status'], // tidy the address bar
+    ]);
+}
+```
+
+- **Sent from the browser.** Fathom has no way to take events from the server, so an ad blocker
+  that blocks Fathom blocks its events too. The script waits for Fathom's deferred script to
+  load.
+- **Once.** `FathomEventOnce` remembers in the visitor's session which outcomes have been sent,
+  so a reload doesn't count one twice. Its keys stay on the server, so they may name an order.
+- **Values are in pence**, in the currency set for the site in Fathom. `FathomEvent::pence()`
+  converts. Leave the value out when a payment is in another currency, so it isn't counted as
+  the wrong amount.
+- **No personal data in names or values:** no order IDs, names or email addresses. Fathom shows
+  the name as given and groups by it, so keep to a few fixed names.
+- **`removeQuery`** takes the named query parameters out of the address bar, for example
+  `?status=success`, so a bookmark or a shared link of the page doesn't look like a new outcome.
+- **The snippet prints nothing** on a site without a Fathom `siteId`.
+
 ## Running the AI referral report
 
 From the site's root folder (the one holding `index.php` and `kirby/`):
