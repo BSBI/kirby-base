@@ -11,6 +11,7 @@ use BSBI\WebBase\helpers\CrawlerDayStore;
 use BSBI\WebBase\helpers\CrawlerTrafficReport;
 use BSBI\WebBase\helpers\RobotsTxtMatcher;
 use BSBI\WebBase\helpers\CrawlerPolicy;
+use BSBI\WebBase\helpers\EventReport;
 use BSBI\WebBase\helpers\FathomClient;
 use BSBI\WebBase\helpers\FathomSettings;
 use BSBI\WebBase\helpers\SiteStatsReport;
@@ -35,6 +36,11 @@ final class StatsDashboardTest extends TestCase
 
     private int $cloudflareRequests = 0;
 
+    /** @var list<string> each event request, as "name month" */
+    private array $eventRequests = [];
+
+    private bool $eventsFailing = false;
+
     private string $dir = '';
 
     protected function setUp(): void
@@ -43,6 +49,8 @@ final class StatsDashboardTest extends TestCase
         $this->failing = false;
         $this->cache = new MemoryCache([]);
         $this->cloudflareRequests = 0;
+        $this->eventRequests = [];
+        $this->eventsFailing = false;
         $this->dir = sys_get_temp_dir() . '/kb-stats-' . bin2hex(random_bytes(4));
     }
 
@@ -96,6 +104,12 @@ final class StatsDashboardTest extends TestCase
                 return [500, ['error' => 'Server error']];
             }
             parse_str((string)parse_url($url, PHP_URL_QUERY), $query);
+            if (($query['entity'] ?? '') === 'event') {
+                $this->eventRequests[] = $query['entity_name'] . ' ' . substr((string)$query['date_from'], 0, 7);
+                return $this->eventsFailing
+                    ? [400, ['error' => 'Unknown aggregate']]
+                    : [200, [['conversions' => '3', 'unique_conversions' => '2', 'value' => '4500']]];
+            }
             return [200, match ($query['field_grouping'] ?? '') {
                 ''                  => [['uniques' => '10', 'pageviews' => '30', 'visits' => '10']],
                 'referrer_hostname' => [['visits' => '2', 'referrer_hostname' => 'https://chatgpt.com']],
@@ -109,7 +123,8 @@ final class StatsDashboardTest extends TestCase
             $this->cache,
             CrawlerPolicy::fromConfig($crawlers),
             $crawlerTraffic,
-            'Cloudflare needs setting up.'
+            'Cloudflare needs setting up.',
+            new EventReport($client)
         );
     }
 
@@ -244,5 +259,56 @@ final class StatsDashboardTest extends TestCase
 
         $this->props($dashboard, refresh: true);
         self::assertSame(StatsDashboard::SNAPSHOT_DAYS_PER_VIEW, $this->cloudflareRequests);
+    }
+
+    private const array WITH_EVENTS = ['apiToken' => 'secret', 'siteId' => 'ABCDEF', 'events' => ['Shop purchase', 'Event booking']];
+
+    public function testOutcomesShowEachEventForTheSameMonthsAsTheAiFigures(): void
+    {
+        $props = $this->props($this->dashboard(self::WITH_EVENTS));
+
+        self::assertSame(['Shop purchase', 'Event booking'], $props['events']['names']);
+        self::assertSame('', $props['events']['notice']);
+        self::assertSame(['2026-12', '2026-11', '2026-10', '2026-09'], array_column($props['events']['months'], 'month'));
+        self::assertTrue($props['events']['months'][0]['partial']);
+        self::assertFalse($props['events']['months'][1]['partial']);
+        self::assertSame(
+            [['name' => 'Shop purchase', 'completions' => 3, 'value' => 4500], ['name' => 'Event booking', 'completions' => 3, 'value' => 4500]],
+            $props['events']['months'][0]['events']
+        );
+        self::assertCount(8, $this->eventRequests, 'one per event per month');
+    }
+
+    public function testFinishedMonthsAreKeptAndRefreshAsksOnlyForThisMonth(): void
+    {
+        $this->props($this->dashboard(self::WITH_EVENTS));
+        $this->eventRequests = [];
+
+        $this->props($this->dashboard(self::WITH_EVENTS));
+        self::assertSame([], $this->eventRequests, 'all kept');
+
+        $this->props($this->dashboard(self::WITH_EVENTS), true);
+        self::assertSame(['Shop purchase 2026-12', 'Event booking 2026-12'], $this->eventRequests);
+    }
+
+    public function testWithoutEventsInConfigFathomIsNotAskedAboutAny(): void
+    {
+        $props = $this->props();
+
+        self::assertSame([], $props['events']['names']);
+        self::assertSame([], $props['events']['months']);
+        self::assertSame([], $this->eventRequests);
+    }
+
+    public function testAnEventErrorIsANoticeAndTheRestStillShows(): void
+    {
+        $this->eventsFailing = true;
+
+        $props = $this->props($this->dashboard(self::WITH_EVENTS));
+
+        self::assertStringContainsString('Fathom could not be reached', $props['events']['notice']);
+        self::assertSame([], $props['events']['months']);
+        self::assertSame('', $props['notice']);
+        self::assertNotSame([], $props['periods']);
     }
 }

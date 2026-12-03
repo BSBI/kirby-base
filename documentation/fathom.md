@@ -148,6 +148,27 @@ if ($orderIsComplete && (new FathomEventOnce(kirby()->session()))->claim('order:
   `?status=success`, so a bookmark or a shared link of the page doesn't look like a new outcome.
 - **The snippet prints nothing** on a site without a Fathom `siteId`.
 
+### Events in the Stats area
+
+List the events to report in the `fathom` config, and the Stats area gains an **Outcomes**
+card: each event's completions and value for the current month so far and the three before it,
+the same months as the AI figures.
+
+```php
+'fathom' => [
+    // …
+    'events' => ['Shop purchase', 'Shop donation', 'Event booking'],
+],
+```
+
+- **Cost:** one API request per event per month. Finished months are kept for good and the
+  current month for 30 minutes, so after the first view it's one request per event each time
+  the figures are refreshed.
+- **An error** shows on the card alone, so the rest of the Stats area still shows.
+- **A month with no events** shows 0. Fathom lists an event only once it has received one.
+- **Fathom's event figures** are `conversions`, `unique_conversions` and `value`. The value is
+  the total of the events' values, in pence.
+
 ## Running the AI referral report
 
 From the site's root folder (the one holding `index.php` and `kirby/`):

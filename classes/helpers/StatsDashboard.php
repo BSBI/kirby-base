@@ -45,6 +45,7 @@ final readonly class StatsDashboard
      * @param CrawlerPolicy|null $crawlerPolicy the site's crawler policy, if its config is valid
      * @param CrawlerTrafficReport|null $crawlerTraffic crawler requests from Cloudflare, if configured
      * @param string $cloudflareNotice what to show when Cloudflare isn't configured
+     * @param EventReport|null $events the site's Fathom events, for the Outcomes card
      */
     public function __construct(
         private FathomSettings $settings,
@@ -54,6 +55,7 @@ final readonly class StatsDashboard
         private ?CrawlerPolicy $crawlerPolicy,
         private ?CrawlerTrafficReport $crawlerTraffic = null,
         private string $cloudflareNotice = '',
+        private ?EventReport $events = null,
     ) {
     }
 
@@ -65,7 +67,8 @@ final readonly class StatsDashboard
      * @return array{configured: bool, notice: string, updated: string, fathomUrl: string,
      *     periods: list<array<string, mixed>>, aiMonths: list<array<string, mixed>>,
      *     crawlerAudiences: list<array<string, mixed>>,
-     *     cloudflare: array{configured: bool, notice: string, months: list<array<string, mixed>>}}
+     *     cloudflare: array{configured: bool, notice: string, months: list<array<string, mixed>>},
+     *     events: array{names: list<string>, notice: string, months: list<array<string, mixed>>}}
      */
     public function props(DateTimeImmutable $now, bool $refresh = false): array
     {
@@ -89,6 +92,7 @@ final readonly class StatsDashboard
             'aiMonths'         => $fathom['aiMonths'],
             'crawlerAudiences' => $this->crawlerAudiences(),
             'cloudflare'       => $this->cloudflareFigures($now, $refresh, $fathom['aiMonths']),
+            'events'           => $configured ? $this->eventFigures($now, $refresh) : self::noEvents(''),
         ];
     }
 
@@ -235,6 +239,55 @@ final readonly class StatsDashboard
             ->toArray() + ['partial' => $isCurrent];
         $this->cache->set($key, $figures, $isCurrent ? self::CURRENT_MINUTES : 0);
         return $figures;
+    }
+
+    /**
+     * The configured events for the same months as the AI figures, newest first:
+     * the month in progress kept for CURRENT_MINUTES, finished months for good.
+     * An error is a notice on the card alone, so the rest of the view still shows.
+     *
+     * @param DateTimeImmutable $now
+     * @param bool $refresh
+     * @return array{names: list<string>, notice: string, months: list<array<string, mixed>>}
+     */
+    private function eventFigures(DateTimeImmutable $now, bool $refresh): array
+    {
+        $names = $this->settings->events();
+        if ($names === [] || $this->events === null) {
+            return self::noEvents('');
+        }
+
+        $months = [];
+        $month = $now->modify('first day of this month')->setTime(0, 0);
+        try {
+            for ($i = 0; $i <= self::PAST_MONTHS; $i++) {
+                $isCurrent = $i === 0;
+                $figures = [];
+                foreach ($names as $name) {
+                    $key = 'event-' . md5($name) . '-' . $month->format('Y-m');
+                    $kept = $refresh && $isCurrent ? null : $this->cache->get($key);
+                    if (!is_array($kept) || !isset($kept['completions'])) {
+                        $kept = $this->events->forMonth($name, $month, $now);
+                        $this->cache->set($key, $kept, $isCurrent ? self::CURRENT_MINUTES : 0);
+                    }
+                    $figures[] = $kept;
+                }
+                $months[] = ['month' => $month->format('Y-m'), 'partial' => $isCurrent, 'events' => $figures];
+                $month = $month->modify('-1 month');
+            }
+        } catch (FathomApiException $e) {
+            return ['names' => $names, 'notice' => 'Fathom could not be reached: ' . $e->getMessage(), 'months' => []];
+        }
+        return ['names' => $names, 'notice' => '', 'months' => $months];
+    }
+
+    /**
+     * @param string $notice
+     * @return array{names: list<string>, notice: string, months: list<never>}
+     */
+    private static function noEvents(string $notice): array
+    {
+        return ['names' => [], 'notice' => $notice, 'months' => []];
     }
 
     /**

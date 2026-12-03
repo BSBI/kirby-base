@@ -4150,7 +4150,7 @@ panel.plugin('open-foundations/kirby-base', {
     },
 
     'k-site-stats-view': {
-      props: ['configured', 'notice', 'updated', 'periods', 'aiMonths', 'crawlerAudiences', 'robotsUrl', 'fathomUrl', 'cloudflare'],
+      props: ['configured', 'notice', 'updated', 'periods', 'aiMonths', 'crawlerAudiences', 'robotsUrl', 'fathomUrl', 'cloudflare', 'events'],
       data: function () {
         return {
           current: {
@@ -4159,7 +4159,8 @@ panel.plugin('open-foundations/kirby-base', {
             periods: this.periods || [],
             aiMonths: this.aiMonths || [],
             crawlerAudiences: this.crawlerAudiences || [],
-            cloudflare: this.cloudflare || { configured: false, notice: '', months: [] }
+            cloudflare: this.cloudflare || { configured: false, notice: '', months: [] },
+            events: this.events || { names: [], notice: '', months: [] }
           },
           refreshing: false,
           // the latest finished month, if there is one
@@ -4214,7 +4215,8 @@ panel.plugin('open-foundations/kirby-base', {
               periods: data.periods || [],
               aiMonths: data.aiMonths || [],
               crawlerAudiences: data.crawlerAudiences || [],
-              cloudflare: data.cloudflare || { configured: false, notice: '', months: [] }
+              cloudflare: data.cloudflare || { configured: false, notice: '', months: [] },
+              events: data.events || { names: [], notice: '', months: [] }
             };
           } catch (error) {
             this.$panel.notification.error('The stats could not be refreshed: ' + error.message);
@@ -4224,6 +4226,12 @@ panel.plugin('open-foundations/kirby-base', {
         },
         n: function (value) {
           return Number(value || 0).toLocaleString('en-GB');
+        },
+        pounds: function (pence) {
+          return '£' + (Number(pence || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        },
+        eventFor: function (month, name) {
+          return (month.events || []).find(function (e) { return e.name === name; }) || { completions: 0, value: 0 };
         },
         monthLabel: function (value) {
           const parts = String(value).split('-');
@@ -4288,6 +4296,35 @@ panel.plugin('open-foundations/kirby-base', {
           <section v-if="current.periods.length" class="k-site-stats-section">
             <h2><k-icon type="users" /> Visitors and page views</h2>
             <k-stats :reports="periodReports" size="huge" />
+          </section>
+
+          <!-- Outcomes: the site's Fathom events (bsbi-web #1022) -->
+          <section v-if="current.events.names.length" class="k-site-stats-section k-site-stats-card">
+            <h2><k-icon type="check" /> Outcomes</h2>
+            <p class="k-site-stats-help">Purchases, bookings and other outcomes the site records as Fathom events, with their value. Sent from visitors' browsers, so a floor: visitors who block Fathom aren't counted.</p>
+            <k-box v-if="current.events.notice" theme="negative" :text="current.events.notice" />
+            <div v-else-if="current.events.months.length" class="k-site-stats-table-wrap">
+              <table class="k-site-stats-table">
+                <caption class="sr-only">Outcomes by month</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Event</th>
+                    <th v-for="m in current.events.months" :key="m.month" scope="col" class="is-num">
+                      {{ monthLabel(m.month) }}<span v-if="m.partial" class="k-site-stats-dim"> (so far)</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="name in current.events.names" :key="name">
+                    <th scope="row">{{ name }}</th>
+                    <td v-for="m in current.events.months" :key="m.month" class="is-num">
+                      <strong>{{ n(eventFor(m, name).completions) }}</strong>
+                      <span v-if="eventFor(m, name).value" class="k-site-stats-dim"> · {{ pounds(eventFor(m, name).value) }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </section>
 
           <!-- Visits from AI tools -->

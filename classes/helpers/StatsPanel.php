@@ -130,7 +130,8 @@ final class StatsPanel
             $kirby->cache(self::CACHE),
             $policy,
             $crawlerTraffic,
-            $cloudflareNotice
+            $cloudflareNotice,
+            new EventReport($client)
         );
         return $dashboard->props(new DateTimeImmutable(), $refresh) + [
             'robotsUrl' => $kirby->site()->url() . '/robots.txt',

@@ -54,15 +54,40 @@ final readonly class FathomClient
      */
     public function aggregate(array $query): array
     {
+        return $this->request(['entity' => 'pageview', 'entity_id' => $this->settings->siteId()], $query);
+    }
+
+    /**
+     * Aggregated figures for one of the site's events, by its name.
+     *
+     * @param string $name the event name, e.g. 'Shop purchase'
+     * @param array<string, mixed> $query the aggregation parameters (aggregates, date_from, date_to…)
+     * @return list<array<string, mixed>> one row per group
+     * @throws FathomApiException if there is no API access, or the API answers with an error
+     */
+    public function aggregateEvent(string $name, array $query): array
+    {
+        return $this->request(
+            ['entity' => 'event', 'site_id' => $this->settings->siteId(), 'entity_name' => $name],
+            $query
+        );
+    }
+
+    /**
+     * @param array<string, string> $entity which figures: the entity and its identifiers
+     * @param array<string, mixed> $query
+     * @return list<array<string, mixed>>
+     * @throws FathomApiException
+     */
+    private function request(array $entity, array $query): array
+    {
         if (!$this->settings->hasApiAccess()) {
             throw new FathomApiException('Fathom API access is not configured (fathom.siteId and fathom.apiToken)');
         }
         if (isset($query['filters']) && is_array($query['filters'])) {
             $query['filters'] = (string)json_encode($query['filters'], JSON_UNESCAPED_SLASHES);
         }
-        $url = self::BASE_URL . '/aggregations?' . http_build_query(
-            ['entity' => 'pageview', 'entity_id' => $this->settings->siteId()] + $query
-        );
+        $url = self::BASE_URL . '/aggregations?' . http_build_query($entity + $query);
 
         try {
             [$status, $body] = ($this->transport)($url, $this->settings->apiToken());
