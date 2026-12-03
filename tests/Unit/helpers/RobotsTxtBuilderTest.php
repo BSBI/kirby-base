@@ -8,6 +8,8 @@ use BSBI\WebBase\helpers\AccessDecision;
 use BSBI\WebBase\helpers\CrawlerPageNode;
 use BSBI\WebBase\helpers\CrawlerPolicy;
 use BSBI\WebBase\helpers\RobotsTxtBuilder;
+use BSBI\WebBase\helpers\RobotsTxtMatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -199,6 +201,23 @@ final class RobotsTxtBuilderTest extends TestCase
         self::assertStringNotContainsString('Allow: /members/news', $robots);
     }
 
+    public function testRestrictedPagesCanBeLeftOutSoTheirAddressesStayPrivate(): void
+    {
+        // The login protects them; listing them only publishes their addresses
+        // (bsbi-web #1019). Their descendants still get no Allow line.
+        $robots = $this->build(
+            ['audiences' => ['ai-answering' => 'open'], 'listRestrictedPages' => false],
+            [
+                $this->node('/committee-meeting', restricted: true),
+                $this->node('/committee-meeting/minutes', '/committee-meeting', answering: AccessDecision::Open),
+                $this->node('/plants'),
+            ]
+        );
+
+        self::assertStringNotContainsString('committee-meeting', $robots);
+        self::assertContains('Disallow: /media/', $this->groupFor($robots, '*'));
+    }
+
     public function testRestrictedPathsAreRepeatedInEverySpecificGroup(): void
     {
         $robots = $this->build(
@@ -269,5 +288,33 @@ final class RobotsTxtBuilderTest extends TestCase
         $robots = $this->build(['audiences' => ['ai-training' => 'undecided']]);
 
         self::assertStringContainsString("# AI training (to decide, treated as closed)\nUser-agent: GPTBot", $robots);
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function searchAndLoginPaths(): array
+    {
+        return [
+            'the search page'           => ['/search', false],
+            'a search with a query'     => ['/search?q=orchids', false],
+            'below the search page'     => ['/search/page:2', false],
+            'the login page'            => ['/login', false],
+            'the login page with a query' => ['/login?redirect=/members', false],
+            'below the login page'      => ['/login/reset', false],
+            'a page that starts search' => ['/searching-for-hybrids', true],
+            'a page that starts login'  => ['/login-help', true],
+            'the home page'             => ['/', true],
+        ];
+    }
+
+    #[DataProvider('searchAndLoginPaths')]
+    public function testTheDefaultsCloseSearchAndLoginWithOrWithoutASlashOrQuery(string $path, bool $allowed): void
+    {
+        // 'Disallow: /search/' alone left /search and /search?q=… open, and they
+        // were among the most-crawled addresses (bsbi-web #1019)
+        $matcher = RobotsTxtMatcher::fromText($this->build([]));
+
+        self::assertSame($allowed, $matcher->isAllowed('Googlebot', $path));
     }
 }

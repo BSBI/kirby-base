@@ -31,7 +31,10 @@ Guide: [crawlers.md](crawlers.md)
     'undecided' => 'closed',
     // The defaults include /media/; leave it out so images and PDFs on public pages
     // can be found (files of restricted pages are still closed automatically)
-    'disallowPaths' => ['/kirby/', '/panel/', '/site/', '/content/', '/search/', '/login/'],
+    'disallowPaths' => [
+        '/kirby/', '/panel/', '/site/', '/content/',
+        '/search$', '/search?', '/search/', '/login$', '/login?', '/login/',
+    ],
 ],
 ```
 

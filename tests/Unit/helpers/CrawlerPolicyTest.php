@@ -79,10 +79,29 @@ final class CrawlerPolicyTest extends TestCase
         self::assertSame(['/panel/', '/members/'], $policy->disallowPaths());
     }
 
-    public function testDefaultDisallowPathsMatchTheHistoricRobotsTxt(): void
+    public function testRestrictedPagesAreListedUnlessTheSiteSaysNot(): void
+    {
+        self::assertTrue(CrawlerPolicy::fromConfig([])->listsRestrictedPages());
+        self::assertTrue(CrawlerPolicy::fromConfig(['listRestrictedPages' => true])->listsRestrictedPages());
+        self::assertFalse(CrawlerPolicy::fromConfig(['listRestrictedPages' => false])->listsRestrictedPages());
+    }
+
+    public function testListRestrictedPagesMustBeTrueOrFalse(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('crawlers.listRestrictedPages');
+
+        CrawlerPolicy::fromConfig(['listRestrictedPages' => 'no']);
+    }
+
+    public function testDefaultDisallowPaths(): void
     {
         self::assertSame(
-            ['/kirby/', '/panel/', '/site/', '/content/', '/media/', '/search/', '/login/'],
+            [
+                '/kirby/', '/panel/', '/site/', '/content/', '/media/',
+                '/search$', '/search?', '/search/',
+                '/login$', '/login?', '/login/',
+            ],
             CrawlerPolicy::fromConfig([])->disallowPaths()
         );
     }
