@@ -974,6 +974,8 @@ if (option('contentIndex.showIndexStatsPanel', false)) {
 // Indexes so it sits below it in the side menu. Visitors and page views from Fathom,
 // visits from AI tools and the crawler policy; see documentation/fathom.md.
 $pluginConfig['options']['cache.fathom'] = true;
+// The built robots.txt (RobotsTxtCache): building it reads every page.
+$pluginConfig['options']['cache.robots'] = true;
 if (StatsPanel::isEnabled(option('fathom'))) {
     if (!array_key_exists('areas', $pluginConfig)) {
         $pluginConfig['areas'] = [];

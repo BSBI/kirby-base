@@ -107,6 +107,10 @@ and you get the default.
 
     // Add a Content-Signal line stating the site's defaults (on by default)
     'contentSignal' => true,
+
+    // How long the built robots.txt is kept, in minutes (default 60; 0 builds it
+    // on every request). See "Checking and maintaining it".
+    'cacheMinutes' => 60,
 ],
 ```
 
@@ -192,6 +196,13 @@ Apple, Perplexity, Meta) say they honour it, but some crawlers ignore it.
 
 - Visit `/robots.txt` on the site. Each group starts with a comment naming its audience and
   whether it is open or closed, so you can read it against your policy.
+- **robots.txt is kept, not rebuilt on every request.** Building it reads every page of the
+  site, which on a large site takes seconds. The built file is kept for `cacheMinutes` (default
+  60), one copy per language, in the plugin's `robots` cache. Any change to a page or the site
+  in Kirby drops it at once, so a new password, role restriction or AI access decision shows on
+  the next request. A **config change** shows once the copy expires; to see it sooner, empty the
+  cache folder or wait. Requests from the command line (the daily Cloudflare snapshot) keep their
+  own copy.
 - Paths are the page URLs in the site's **current language** only. On multilingual sites,
   check the other languages' URLs and add them to `protectedPaths` if needed.
 - **New bots appear regularly.** Add them in the site's `bots` config straight away, then

@@ -9,6 +9,7 @@ use BSBI\WebBase\helpers\FileLinkIndexHelper;
 use BSBI\WebBase\helpers\ImageConversionHelper;
 use BSBI\WebBase\helpers\KirbyBaseHelper;
 use BSBI\WebBase\helpers\KirbyInternalHelper;
+use BSBI\WebBase\helpers\RobotsTxtCache;
 use BSBI\WebBase\helpers\SearchIndexHelper;
 use BSBI\WebBase\helpers\UuidResolver;
 use Kirby\Filesystem\F;
@@ -341,6 +342,16 @@ return [
         }
 
         return $duplicatePage;
+    },
+
+    // Any page or site change can change robots.txt (status, password, role
+    // restriction, AI access fields, slug), so the kept copy is dropped.
+    // Returns nothing, so the change's result is untouched.
+    'page.*:after' => function (): void {
+        RobotsTxtCache::forget(kirby());
+    },
+    'site.*:after' => function (): void {
+        RobotsTxtCache::forget(kirby());
     },
 
     'page.update:before' => function (Kirby\Cms\Page $page, array $strings, ?string $languageCode = null) {
