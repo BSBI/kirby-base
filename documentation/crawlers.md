@@ -199,7 +199,15 @@ instead. It's the Permissions tab with AI access in a second column, so there's 
 push a blueprint's own tabs into the Panel's "…" menu.
 
 The tab has two fields, **AI answering a question** (`aiAnswering`) and **AI training**
-(`aiTraining`). Each can be set to *Same as the page above*, *Open*, *Closed* or *To decide*.
+(`aiTraining`). Each can be set to *Same as the page above*, *Allowed* or *Not allowed*.
+These show as `open` and `closed` in the stored content and config. *To decide* is only for a
+site's config, where the Stats area lists it as a decision still to make. On a page it would be
+a third way of saying *Not allowed*. A page saved with `undecided` before 3.83.1 is still read
+as before.
+
+The tab says *Not allowed*, not *Blocked*, on purpose: robots.txt asks crawlers to stay away
+but can't stop one that ignores it. The Stats area keeps *blocked* for what Cloudflare actually
+refuses.
 
 - A decision applies to the page, its files and every page below it, unless a page below
   sets its own decision.

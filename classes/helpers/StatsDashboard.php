@@ -256,9 +256,9 @@ final readonly class StatsDashboard
         foreach (CrawlerAudience::cases() as $audience) {
             $open = $this->crawlerPolicy->isOpenFor($audience);
             $decision = match ($this->crawlerPolicy->decisionFor($audience)) {
-                AccessDecision::Open      => 'Open',
-                AccessDecision::Closed    => 'Closed',
-                AccessDecision::Undecided => 'To decide (treated as ' . ($open ? 'open' : 'closed') . ')',
+                AccessDecision::Open      => 'Allowed',
+                AccessDecision::Closed    => 'Not allowed',
+                AccessDecision::Undecided => 'To decide (treated as ' . ($open ? 'allowed' : 'not allowed') . ')',
             };
             $rows[] = [
                 'key'      => $audience->value,

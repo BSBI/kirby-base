@@ -9,7 +9,10 @@ fields:
     text: >
       These settings apply to this page, its files and every page below it,
       unless a page below sets its own. Pages that need a login or password are
-      always closed to every crawler, whatever is chosen here.
+      never allowed, whatever is chosen here.
+      This is a request in robots.txt: well-behaved crawlers follow it, but it
+      can't stop one that doesn't. To keep content private, restrict access to
+      the page.
   aiAnswering:
     label: AI answering a question
     type: radio
@@ -17,9 +20,8 @@ fields:
     default: inherit
     options:
       inherit: Same as the page above (or the site default)
-      open: Open
-      closed: Closed
-      undecided: To decide (treated as closed until decided, unless the site is set otherwise)
+      open: Allowed
+      closed: Not allowed
   aiTraining:
     label: AI training
     type: radio
@@ -27,6 +29,5 @@ fields:
     default: inherit
     options:
       inherit: Same as the page above (or the site default)
-      open: Open
-      closed: Closed
-      undecided: To decide (treated as closed until decided, unless the site is set otherwise)
+      open: Allowed
+      closed: Not allowed

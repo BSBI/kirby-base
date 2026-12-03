@@ -193,8 +193,8 @@ final class StatsDashboardTest extends TestCase
 
         $byKey = array_column($audiences, null, 'key');
         self::assertSame('AI answering a question', $byKey['ai-answering']['label']);
-        self::assertSame('Open', $byKey['ai-answering']['decision']);
-        self::assertSame('To decide (treated as closed)', $byKey['ai-training']['decision']);
+        self::assertSame('Allowed', $byKey['ai-answering']['decision']);
+        self::assertSame('To decide (treated as not allowed)', $byKey['ai-training']['decision']);
         self::assertFalse($byKey['ai-training']['open']);
         self::assertGreaterThan(0, $byKey['ai-training']['bots']);
     }

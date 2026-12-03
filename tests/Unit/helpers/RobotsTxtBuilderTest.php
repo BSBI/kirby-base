@@ -287,7 +287,7 @@ final class RobotsTxtBuilderTest extends TestCase
     {
         $robots = $this->build(['audiences' => ['ai-training' => 'undecided']]);
 
-        self::assertStringContainsString("# AI training (to decide, treated as closed)\nUser-agent: GPTBot", $robots);
+        self::assertStringContainsString("# AI training (to decide, treated as not allowed)\nUser-agent: GPTBot", $robots);
     }
 
     /**

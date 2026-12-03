@@ -216,11 +216,11 @@ final readonly class RobotsTxtBuilder
      * "to decide" visible rather than reporting only its effect.
      *
      * @param CrawlerAudience $audience
-     * @return string e.g. 'open', 'closed' or 'to decide, treated as closed'
+     * @return string e.g. 'allowed', 'not allowed' or 'to decide, treated as not allowed'
      */
     private function statusLabel(CrawlerAudience $audience): string
     {
-        $effect = $this->policy->isOpenFor($audience) ? 'open' : 'closed';
+        $effect = $this->policy->isOpenFor($audience) ? 'allowed' : 'not allowed';
         return $this->policy->decisionFor($audience) === AccessDecision::Undecided
             ? 'to decide, treated as ' . $effect
             : $effect;
