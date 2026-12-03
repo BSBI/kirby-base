@@ -209,8 +209,8 @@ Apple, Perplexity, Meta) say they honour it, but some crawlers ignore it.
   site, which on a large site takes seconds. The built file is kept for `cacheMinutes` (default
   60), one copy per language, in the plugin's `robots` cache. Any change to a page or the site
   in Kirby drops it at once, so a new password, role restriction or AI access decision shows on
-  the next request. A **config change** shows once the copy expires; to see it sooner, empty the
-  cache folder or wait. Requests from the command line (the daily Cloudflare snapshot) keep their
+  the next request. A change to the `crawlers` config or a new kirby-base version also shows
+  on the next request (since 3.81.3), because each copy is kept under both. Requests from the command line (the daily Cloudflare snapshot) keep their
   own copy.
 - Paths are the page URLs in the site's **current language** only. On multilingual sites,
   check the other languages' URLs and add them to `protectedPaths` if needed.

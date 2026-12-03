@@ -20,8 +20,9 @@ use Throwable;
  * The text is kept for 'crawlers.cacheMinutes' (default 60; 0 turns caching
  * off), one copy per language, and dropped whenever a page or the site changes
  * (the page.*:after and site.*:after hooks), so a new password, role
- * restriction or AI access decision shows at once. A config change shows once
- * the copy expires. Crawlers keep their own copy for up to a day anyway.
+ * restriction or AI access decision shows at once. Each copy is also keyed by
+ * the 'crawlers' config and the kirby-base version, so a deploy that changes
+ * either shows at once too. Crawlers keep their own copy for up to a day anyway.
  */
 final readonly class RobotsTxtCache
 {
@@ -33,8 +34,9 @@ final readonly class RobotsTxtCache
     /**
      * @param Cache $cache where the text is kept
      * @param int $minutes how long a copy is kept; 0 or less builds it every time
+     * @param string $fingerprint what the copy was built from (see fingerprint())
      */
-    public function __construct(private Cache $cache, private int $minutes)
+    public function __construct(private Cache $cache, private int $minutes, private string $fingerprint = '')
     {
     }
 
@@ -48,7 +50,21 @@ final readonly class RobotsTxtCache
     {
         $crawlers = $kirby->option('crawlers', []);
         $minutes = is_array($crawlers) ? self::minutes($crawlers['cacheMinutes'] ?? null) : self::DEFAULT_MINUTES;
-        return new self($kirby->cache(self::CACHE), $minutes);
+        $version = (string)$kirby->plugin('open-foundations/kirby-base')?->version();
+        return new self($kirby->cache(self::CACHE), $minutes, self::fingerprint($crawlers, $version));
+    }
+
+    /**
+     * Identifies the config and code a copy was built from, so a change to
+     * either is never served the old copy.
+     *
+     * @param mixed $crawlers the 'crawlers' option
+     * @param string $version the kirby-base version
+     * @return string
+     */
+    public static function fingerprint(mixed $crawlers, string $version): string
+    {
+        return md5(serialize([$crawlers, $version]));
     }
 
     /**
@@ -79,7 +95,8 @@ final readonly class RobotsTxtCache
         if ($this->minutes <= 0) {
             return $build();
         }
-        $key = 'robots-' . ($languageCode === '' ? 'default' : $languageCode) . '-' . md5($additionalRules);
+        $key = 'robots-' . ($languageCode === '' ? 'default' : $languageCode)
+            . '-' . md5($additionalRules . "\0" . $this->fingerprint);
         $kept = $this->cache->get($key);
         if (is_string($kept) && $kept !== '') {
             return $kept;

@@ -45,6 +45,24 @@ final class RobotsTxtCacheTest extends TestCase
         self::assertSame(3, $this->builds);
     }
 
+    public function testAChangedConfigOrKirbyBaseVersionIsNotServedTheOldCopy(): void
+    {
+        // A deploy that changes the crawler config or kirby-base shows at once,
+        // rather than when the kept copy expires (bsbi-web #1019)
+        $store = new MemoryCache();
+
+        $before = new RobotsTxtCache($store, 60, RobotsTxtCache::fingerprint(['protectedPaths' => ['/members/']], '3.81.2'));
+        $newConfig = new RobotsTxtCache($store, 60, RobotsTxtCache::fingerprint(['protectedPaths' => ['/members/', '/x$']], '3.81.2'));
+        $newVersion = new RobotsTxtCache($store, 60, RobotsTxtCache::fingerprint(['protectedPaths' => ['/members/']], '3.81.3'));
+        $same = new RobotsTxtCache($store, 60, RobotsTxtCache::fingerprint(['protectedPaths' => ['/members/']], '3.81.2'));
+
+        self::assertSame('old', $before->get('', '', $this->build('old')));
+        self::assertSame('config', $newConfig->get('', '', $this->build('config')));
+        self::assertSame('version', $newVersion->get('', '', $this->build('version')));
+        self::assertSame('old', $same->get('', '', $this->build('not used')));
+        self::assertSame(3, $this->builds);
+    }
+
     public function testZeroMinutesBuildsItEveryTime(): void
     {
         $cache = new RobotsTxtCache(new MemoryCache(), 0);
