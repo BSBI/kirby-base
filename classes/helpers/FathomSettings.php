@@ -21,6 +21,9 @@ use InvalidArgumentException;
  * `dashboardUrl` (optional, not secret) is the address of the site's Fathom
  * dashboard, linked from the Panel's Stats view.
  *
+ * `events` (optional) lists Fathom event names, such as 'Shop purchase', for the
+ * Stats area's Outcomes card.
+ *
  * `hostname` (optional) is the site's hostname as Fathom records it. When set,
  * a page's Stats tab counts only visits to that host, so a staging copy that
  * shares the site ID isn't mixed in. Check how Fathom stores it (with or
@@ -33,12 +36,14 @@ final readonly class FathomSettings
      * @param string $apiToken the API token ('' if not set)
      * @param string $dashboardUrl the site's Fathom dashboard address ('' if not set)
      * @param string $hostname the hostname page figures are limited to ('' for any)
+     * @param list<string> $events the Fathom event names the Stats area reports
      */
     private function __construct(
         private string $siteId,
         private string $apiToken,
         private string $dashboardUrl = '',
         private string $hostname = '',
+        private array $events = [],
     ) {
     }
 
@@ -58,8 +63,19 @@ final readonly class FathomSettings
             self::text($config, 'siteId'),
             self::text($config, 'apiToken'),
             self::webAddress($config['dashboardUrl'] ?? null),
-            self::text($config, 'hostname')
+            self::text($config, 'hostname'),
+            self::names($config['events'] ?? null)
         );
+    }
+
+    /**
+     * The Fathom event names the Stats area's Outcomes card reports, in order.
+     *
+     * @return list<string> empty when none are configured
+     */
+    public function events(): array
+    {
+        return $this->events;
     }
 
     /**
@@ -129,6 +145,26 @@ final readonly class FathomSettings
         $scheme = strtolower((string)parse_url($value, PHP_URL_SCHEME));
         $isWeb = in_array($scheme, ['http', 'https'], true) && filter_var($value, FILTER_VALIDATE_URL) !== false;
         return $isWeb ? $value : '';
+    }
+
+    /**
+     * Event names: trimmed, non-empty text, each once. Lenient, like webAddress().
+     *
+     * @param mixed $value
+     * @return list<string>
+     */
+    private static function names(mixed $value): array
+    {
+        if (!is_array($value)) {
+            return [];
+        }
+        $names = [];
+        foreach ($value as $name) {
+            if (is_string($name) && trim($name) !== '' && !in_array(trim($name), $names, true)) {
+                $names[] = trim($name);
+            }
+        }
+        return $names;
     }
 
     /**
