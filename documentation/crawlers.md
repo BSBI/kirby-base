@@ -60,8 +60,11 @@ configurable:
 
 - Everyone: **open**.
 - Every other audience: **closed**.
-- Closed to every crawler: `/kirby/`, `/panel/`, `/site/`, `/content/`, `/media/`, `/search/`
-  and `/login/`.
+- Closed to every crawler: `/kirby/`, `/panel/`, `/site/`, `/content/`, `/media/`, and the
+  search and login pages. Each of those two is closed three ways: the page itself
+  (`/search$`), with a query (`/search?`) and anything below it (`/search/`). `/search/`
+  alone, as the old file had it, left `/search` and `/search?q=…` open. A bare `/search`
+  would also close any page whose path starts with the word, such as `/searching-for-…`.
 
 The differences from the old file are listed in
 [Upgrading from the old robots.txt](#upgrading-from-the-old-robotstxt). They are corrections:
@@ -88,7 +91,10 @@ and you get the default.
 
     // Paths closed to every crawler. Setting this REPLACES the default list, so
     // copy in any defaults you still want.
-    'disallowPaths' => ['/kirby/', '/panel/', '/site/', '/content/', '/search/', '/login/'],
+    'disallowPaths' => [
+        '/kirby/', '/panel/', '/site/', '/content/',
+        '/search$', '/search?', '/search/', '/login$', '/login?', '/login/',
+    ],
 
     // Paths closed to every crawler IN ADDITION to disallowPaths
     'protectedPaths' => ['/downloads/licensed/'],
@@ -128,7 +134,10 @@ These are starting points to adapt, not rules.
 ```php
 'crawlers' => [
     'audiences' => ['ai-answering' => 'open', 'ai-training' => 'undecided'],
-    'disallowPaths' => ['/kirby/', '/panel/', '/site/', '/content/', '/search/', '/login/'],
+    'disallowPaths' => [
+        '/kirby/', '/panel/', '/site/', '/content/',
+        '/search$', '/search?', '/search/', '/login$', '/login?', '/login/',
+    ],
 ],
 ```
 
@@ -227,6 +236,10 @@ are the differences:
 - **Bots that share a decision now share a group**, with a comment naming the audience.
 - **Pages needing a login or password** are now closed in robots.txt automatically.
 - **The `Sitemap:` line** now comes at the end of the file.
+- **The search and login pages** are closed with and without a query or trailing slash
+  (since 3.81.3). The old `/search/` rule left `/search` and `/search?q=…` open. If your
+  config sets `disallowPaths`, replace `'/search/', '/login/'` with the six entries in the
+  example above.
 
 A `robots-txt-additional` snippet still works: its lines go into the `*` group. For new rules,
 use `protectedPaths` instead. Rules added through the snippet don't reach bots that have a

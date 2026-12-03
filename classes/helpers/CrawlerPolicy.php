@@ -114,13 +114,18 @@ final readonly class CrawlerPolicy
 
     /**
      * Paths closed to every crawler by default: Kirby internals, the media
-     * folder, search results and the login page. This matches robots.txt as it
-     * was before crawler policy was configurable.
+     * folder, search results and the login page.
+     *
+     * The search and login pages are closed as the page itself ('$' ends the
+     * match), with a query, and anything below them. A bare '/search' would
+     * also close any page whose path merely starts with the word.
      *
      * @var list<string>
      */
     public const array DEFAULT_DISALLOW_PATHS = [
-        '/kirby/', '/panel/', '/site/', '/content/', '/media/', '/search/', '/login/',
+        '/kirby/', '/panel/', '/site/', '/content/', '/media/',
+        '/search$', '/search?', '/search/',
+        '/login$', '/login?', '/login/',
     ];
 
     /**

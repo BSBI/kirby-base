@@ -79,10 +79,14 @@ final class CrawlerPolicyTest extends TestCase
         self::assertSame(['/panel/', '/members/'], $policy->disallowPaths());
     }
 
-    public function testDefaultDisallowPathsMatchTheHistoricRobotsTxt(): void
+    public function testDefaultDisallowPaths(): void
     {
         self::assertSame(
-            ['/kirby/', '/panel/', '/site/', '/content/', '/media/', '/search/', '/login/'],
+            [
+                '/kirby/', '/panel/', '/site/', '/content/', '/media/',
+                '/search$', '/search?', '/search/',
+                '/login$', '/login?', '/login/',
+            ],
             CrawlerPolicy::fromConfig([])->disallowPaths()
         );
     }
