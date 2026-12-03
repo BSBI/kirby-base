@@ -385,3 +385,23 @@
 .k-site-stats-table .is-label {
   white-space: nowrap;
 }
+
+/* A page's Stats tab (pagestats section, bsbi-web #1021) */
+.k-pagestats-language + .k-pagestats-language {
+  margin-top: var(--spacing-4);
+}
+.k-pagestats-caption {
+  text-align: start;
+  font-weight: var(--font-bold);
+  padding-bottom: var(--spacing-2);
+}
+.k-pagestats-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
+  margin-top: var(--spacing-3);
+}
+.k-pagestats-section .k-site-stats-help {
+  margin-top: var(--spacing-3);
+}

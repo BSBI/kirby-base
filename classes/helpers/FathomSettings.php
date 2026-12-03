@@ -20,6 +20,11 @@ use InvalidArgumentException;
  *
  * `dashboardUrl` (optional, not secret) is the address of the site's Fathom
  * dashboard, linked from the Panel's Stats view.
+ *
+ * `hostname` (optional) is the site's hostname as Fathom records it. When set,
+ * a page's Stats tab counts only visits to that host, so a staging copy that
+ * shares the site ID isn't mixed in. Check how Fathom stores it (with or
+ * without https://) before setting it: a wrong value gives every page zero.
  */
 final readonly class FathomSettings
 {
@@ -27,11 +32,13 @@ final readonly class FathomSettings
      * @param string $siteId the Fathom site ID ('' if not set)
      * @param string $apiToken the API token ('' if not set)
      * @param string $dashboardUrl the site's Fathom dashboard address ('' if not set)
+     * @param string $hostname the hostname page figures are limited to ('' for any)
      */
     private function __construct(
         private string $siteId,
         private string $apiToken,
         private string $dashboardUrl = '',
+        private string $hostname = '',
     ) {
     }
 
@@ -50,8 +57,19 @@ final readonly class FathomSettings
         return new self(
             self::text($config, 'siteId'),
             self::text($config, 'apiToken'),
-            self::webAddress($config['dashboardUrl'] ?? null)
+            self::webAddress($config['dashboardUrl'] ?? null),
+            self::text($config, 'hostname')
         );
+    }
+
+    /**
+     * The hostname page figures are limited to, as Fathom records it.
+     *
+     * @return string '' to count visits to any host
+     */
+    public function hostname(): string
+    {
+        return $this->hostname;
     }
 
     /**

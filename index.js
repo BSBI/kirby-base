@@ -853,6 +853,90 @@ panel.plugin('open-foundations/kirby-base', {
   },
 
   sections: {
+    // A page's own Fathom figures, on its Stats tab (bsbi-web #1021). The Panel
+    // creates a section only when its tab is shown, so Fathom is asked only then.
+    pagestats: {
+      data: function () {
+        return { stats: null, loading: true, status: '' };
+      },
+      created: function () {
+        this.fetch(false);
+      },
+      computed: {
+        headline: function () {
+          return this.$t('kirby-base.pagestats.headline', null, 'Visits to this page');
+        }
+      },
+      methods: {
+        n: function (value) {
+          return Number(value || 0).toLocaleString('en-GB');
+        },
+        fetch: async function (refresh) {
+          this.loading = true;
+          this.status = 'Loading figures';
+          try {
+            const response = refresh
+              ? await this.$api.get(this.parent + '/sections/' + this.name, { refresh: '1' })
+              : await this.load();
+            this.stats = response.stats;
+            this.status = refresh ? 'Figures updated' : 'Figures loaded';
+          } catch (error) {
+            this.stats = { state: 'error', message: String((error && error.message) || error), languages: [] };
+            this.status = 'Figures could not be loaded';
+          } finally {
+            this.loading = false;
+          }
+        }
+      },
+      template: `
+        <k-section class="k-pagestats-section" :headline="headline">
+          <p class="sr-only" aria-live="polite">{{ status }}</p>
+          <p v-if="!stats" class="k-site-stats-dim">Loading figures…</p>
+          <k-box
+            v-else-if="stats.state !== 'ready'"
+            :theme="stats.state === 'error' ? 'negative' : 'info'"
+            :text="stats.message"
+          />
+          <template v-else>
+            <div v-for="language in stats.languages" :key="language.code" class="k-site-stats-card k-pagestats-language">
+              <div class="k-site-stats-table-wrap">
+                <table class="k-site-stats-table">
+                  <caption class="k-pagestats-caption">
+                    <span v-if="language.name">{{ language.name }}: </span><code>{{ language.path }}</code>
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Period</th>
+                      <th scope="col" class="is-num">Visitors</th>
+                      <th scope="col" class="is-num">Page views</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="period in language.periods" :key="period.label">
+                      <th scope="row">{{ period.label }}</th>
+                      <td class="is-num">
+                        <template v-if="period.visitors !== null">{{ n(period.visitors) }}</template>
+                        <template v-else><span aria-hidden="true">—</span><span class="sr-only">not counted for a year</span></template>
+                      </td>
+                      <td class="is-num">{{ n(period.pageviews) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p class="k-site-stats-help">
+              Only this page's current address is counted: visits from before it was moved or renamed aren't included.
+              A year's visitors aren't shown, because someone who visits in different months would be counted more than once.
+            </p>
+            <div class="k-pagestats-footer">
+              <span class="k-site-stats-dim">Updated {{ stats.updated }}</span>
+              <k-button icon="refresh" size="sm" variant="filled" :disabled="loading" text="Refresh" @click="fetch(true)" />
+              <k-button v-if="stats.fathomUrl" icon="open" size="sm" :link="stats.fathomUrl" target="_blank" text="Open the Fathom dashboard" />
+            </div>
+          </template>
+        </k-section>
+      `
+    },
     filearchivelinks: {
       data: function () {
         return {

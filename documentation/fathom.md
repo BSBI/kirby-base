@@ -77,6 +77,36 @@ re-fetches the current figures only. A first view costs 23 API requests; later v
 none until the cache expires. Without a token, the panel says so and still shows the crawler
 policy.
 
+### Figures for each page
+
+A **Stats** tab on a page shows that page's own visitors and page views: today, this month,
+and this year's page views. (A year's visitors aren't shown: someone who visits in different
+months would be counted more than once, and an exact figure would cost another request.) Each
+language with its own content gets its own table under its own address, such as
+`/plants/bluebells` and `/cy/planhigion/clychau-glas`. A language without its own content is
+left out.
+
+Add the tab to a page blueprint, or to a layout several blueprints extend:
+
+```yaml
+tabs:
+  stats: tabs/page-stats
+```
+
+- **Who sees it:** the same roles as the Stats area, and only when `showPanel` is on. Kirby
+  can't hide a tab by role, so anyone else who opens the page sees the tab with a one-line note,
+  and Fathom isn't asked.
+- **When Fathom is asked:** the Panel fetches a section's data only when its tab is shown, so
+  opening a page on another tab costs nothing. Opening the Stats tab costs three requests per
+  language. The figures are then kept for 30 minutes per page and address; **Refresh** asks
+  again.
+- **Only the current address counts.** Visits recorded before a page was moved or renamed
+  aren't included, and the tab says so.
+- **Another host using the same site ID**, such as a staging copy, is counted too. To leave it
+  out, set `'hostname'` in the `fathom` array to the site's hostname as Fathom records it. Check
+  the form first, with or without `https://`, in Fathom's hostname report: a wrong value gives
+  every page zero.
+
 ## Running the AI referral report
 
 From the site's root folder (the one holding `index.php` and `kirby/`):
