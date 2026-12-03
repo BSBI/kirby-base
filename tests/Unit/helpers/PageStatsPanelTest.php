@@ -42,9 +42,10 @@ final class PageStatsPanelTest extends TestCase
                     'languages' => true,
                     'cache.' . StatsPanel::CACHE => ['type' => 'memory'],
                 ],
+                // Welsh first, as Kirby loads them on bsbi.org: the default must still come first
                 'languages' => [
-                    ['code' => 'en', 'name' => 'English', 'default' => true, 'url' => '/'],
                     ['code' => 'cy', 'name' => 'Cymraeg', 'url' => '/cy'],
+                    ['code' => 'en', 'name' => 'English', 'default' => true, 'url' => '/'],
                 ],
                 'roles' => [['name' => 'admin'], ['name' => 'editor'], ['name' => 'member']],
                 'users' => [

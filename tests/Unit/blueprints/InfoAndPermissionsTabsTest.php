@@ -93,6 +93,21 @@ final class InfoAndPermissionsTabsTest extends TestCase
         self::assertSame('Permissions', $tabs['permissions']['label']);
     }
 
+    public function testAPagesAiChoicesAreAllowedOrNotAllowed(): void
+    {
+        // "To decide" is for a site's config; on a page it was a third way of
+        // saying "not allowed". "Blocked" would overstate a robots.txt request.
+        $section = \Kirby\Data\Yaml::read(dirname(__DIR__, 3) . '/blueprints/sections/ai-access.yml');
+
+        foreach (['aiAnswering', 'aiTraining'] as $field) {
+            self::assertSame(
+                ['inherit' => 'Same as the page above (or the site default)', 'open' => 'Allowed', 'closed' => 'Not allowed'],
+                $section['fields'][$field]['options']
+            );
+        }
+        self::assertStringContainsString("can't stop one that doesn't", $section['fields']['aiAccessInfo']['text']);
+    }
+
     public function testTheSeparateTabsStillHaveTheirFields(): void
     {
         $blueprint = self::page('separate')->blueprint();
