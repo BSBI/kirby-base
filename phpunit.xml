@@ -8,6 +8,13 @@
         <!-- The full suite peaks at ~145MB (many Kirby App boots), just over PHP's 128M default -->
         <ini name="memory_limit" value="512M"/>
     </php>
+    <!-- Tests that call live outside services (e.g. iRecord's public pages) run only
+         when asked for, with the live-api group option on the command line -->
+    <groups>
+        <exclude>
+            <group>live-api</group>
+        </exclude>
+    </groups>
     <testsuites>
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
