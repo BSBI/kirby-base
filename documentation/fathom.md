@@ -93,6 +93,16 @@ tabs:
   stats: tabs/page-stats
 ```
 
+On a site whose blueprints already have many tabs, put the figures on the Info tab instead.
+Kirby moves tabs that don't fit across the screen into a "…" menu, and tabs from a shared
+layout come before a blueprint's own. `tabs/info-and-stats` is the Info tab with the figures
+in a second column, fetched only when Info is opened:
+
+```yaml
+tabs:
+  info: tabs/info-and-stats
+```
+
 - **Who sees it:** the same roles as the Stats area, and only when `showPanel` is on. Kirby
   can't hide a tab by role, so anyone else who opens the page sees the tab with a one-line note,
   and Fathom isn't asked.

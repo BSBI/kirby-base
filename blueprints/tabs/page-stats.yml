@@ -3,5 +3,4 @@
 label: Stats
 icon: chart
 sections:
-  pageStats:
-    type: pagestats
+  pageStats: sections/page-stats

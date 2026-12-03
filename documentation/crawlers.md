@@ -194,6 +194,10 @@ tabs:
   aiAccess: tabs/ai-access
 ```
 
+On a site whose blueprints already have many tabs, use `permissions: tabs/permissions-and-ai-access`
+instead. It's the Permissions tab with AI access in a second column, so there's no extra tab to
+push a blueprint's own tabs into the Panel's "…" menu.
+
 The tab has two fields, **AI answering a question** (`aiAnswering`) and **AI training**
 (`aiTraining`). Each can be set to *Same as the page above*, *Open*, *Closed* or *To decide*.
 
