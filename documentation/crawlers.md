@@ -242,9 +242,12 @@ Apple, Perplexity, Meta) say they honour it, but some crawlers ignore it.
   whether it is open or closed, so you can read it against your policy.
 - **robots.txt is kept, not rebuilt on every request.** Building it reads every page of the
   site, which on a large site takes seconds. The built file is kept for `cacheMinutes` (default
-  60), one copy per language, in the plugin's `robots` cache. Any change to a page or the site
-  in Kirby drops it at once, so a new password, role restriction or AI access decision shows on
-  the next request. A change to the `crawlers` config or a new kirby-base version also shows
+  60), one copy per language, in the plugin's `robots` cache. Changes that can alter it drop it
+  at once, so a new password, role restriction or AI access decision shows on the next request:
+  a page added, removed, moved, renamed, published or unpublished, or given another template; an
+  edit to a page's password, roles or AI access; or a site change. Ordinary edits and page views
+  keep it. (Before 3.85.1 every page view dropped it, because Kirby fires `page.render:after`
+  on each one, so robots.txt and the Stats area were rebuilt on nearly every request.) A change to the `crawlers` config or a new kirby-base version also shows
   on the next request (since 3.81.3), because each copy is kept under both. Requests from the command line (the daily Cloudflare snapshot) keep their
   own copy.
 - Paths are the page URLs in the site's **current language** only. On multilingual sites,

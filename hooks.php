@@ -270,7 +270,7 @@ function forgetUuidMisses(string $context): void
     }
 }
 
-return [
+$hooks = [
     'file.create:after' => function (Kirby\Cms\File $file) {
         forgetUuidMisses('file.create');
         $filename = $file->filename();
@@ -347,12 +347,6 @@ return [
     // Any page or site change can change robots.txt (status, password, role
     // restriction, AI access fields, slug), so the kept copy is dropped.
     // Returns nothing, so the change's result is untouched.
-    'page.*:after' => function (): void {
-        RobotsTxtCache::forget(kirby());
-    },
-    'site.*:after' => function (): void {
-        RobotsTxtCache::forget(kirby());
-    },
 
     'page.update:before' => function (Kirby\Cms\Page $page, array $strings, ?string $languageCode = null) {
         guardFormKeys($page, $strings, $languageCode);
@@ -562,3 +556,11 @@ return [
     },
 
 ];
+
+// The kept robots.txt is dropped only by changes that can alter it. These events
+// already have handlers above, so each gets a list of both.
+foreach (RobotsTxtCache::hooks() as $event => $handler) {
+    $hooks[$event] = isset($hooks[$event]) ? [$hooks[$event], $handler] : $handler;
+}
+
+return $hooks;

@@ -7,6 +7,7 @@ namespace BSBI\WebBase\helpers;
 use Closure;
 use Kirby\Cache\Cache;
 use Kirby\Cms\App;
+use Kirby\Cms\Page;
 use Throwable;
 
 /**
@@ -18,9 +19,9 @@ use Throwable;
  * area and the daily Cloudflare snapshot (CrawlerTrafficReport::forSite()).
  *
  * The text is kept for 'crawlers.cacheMinutes' (default 60; 0 turns caching
- * off), one copy per language, and dropped whenever a page or the site changes
- * (the page.*:after and site.*:after hooks), so a new password, role
- * restriction or AI access decision shows at once. Each copy is also keyed by
+ * off), one copy per language, and dropped when a change could alter it (see
+ * hooks()), so a new password, role restriction or AI access decision shows at
+ * once. Each copy is also keyed by
  * the 'crawlers' config and the kirby-base version, so a deploy that changes
  * either shows at once too. Crawlers keep their own copy for up to a day anyway.
  */
@@ -104,6 +105,72 @@ final readonly class RobotsTxtCache
         $text = $build();
         $this->cache->set($key, $text, $this->minutes);
         return $text;
+    }
+
+    /**
+     * The fields whose change can alter robots.txt: a page's restriction and
+     * its AI access decisions.
+     */
+    public const array ROBOTS_FIELDS = ['password', 'requiredRoles', 'requiredRolesUntil', 'aiAnswering', 'aiTraining'];
+
+    /**
+     * The hooks that drop the kept copy, for index.php's hooks.
+     *
+     * Only changes that can alter robots.txt: a page added, removed, moved,
+     * renamed, published or unpublished, or given another template; an edit to
+     * one of ROBOTS_FIELDS; any site change. Not page.*:after: Kirby fires
+     * page.render:after on every page view, which dropped the copy on every
+     * view, so robots.txt was rebuilt from the whole site for nearly every
+     * request (bsbi-web, 3.81.2 to 3.85.0).
+     *
+     * @return array<string, \Closure>
+     */
+    public static function hooks(): array
+    {
+        // Not static: Kirby binds hook closures to the App
+        $forget = function (): void {
+            RobotsTxtCache::forget(kirby());
+        };
+        $hooks = [];
+        foreach (['create', 'delete', 'duplicate', 'move', 'changeSlug', 'changeStatus', 'changeTemplate'] as $action) {
+            $hooks['page.' . $action . ':after'] = $forget;
+        }
+        $hooks['page.update:after'] = function (Page $newPage, Page $oldPage): void {
+            if (RobotsTxtCache::changesRobots($newPage, $oldPage)) {
+                RobotsTxtCache::forget(kirby());
+            }
+        };
+        $hooks['site.update:after'] = $forget;
+        return $hooks;
+    }
+
+    /**
+     * Whether an edit changed one of ROBOTS_FIELDS.
+     *
+     * @param Page $newPage
+     * @param Page $oldPage
+     * @return bool
+     */
+    public static function changesRobots(Page $newPage, Page $oldPage): bool
+    {
+        $new = $newPage->content()->toArray();
+        $old = $oldPage->content()->toArray();
+        foreach (self::ROBOTS_FIELDS as $field) {
+            $key = strtolower($field);
+            if (self::text($new[$key] ?? '') !== self::text($old[$key] ?? '')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param mixed $value a stored field value
+     * @return string
+     */
+    private static function text(mixed $value): string
+    {
+        return is_scalar($value) ? (string)$value : (string)json_encode($value);
     }
 
     /**
