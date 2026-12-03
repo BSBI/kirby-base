@@ -107,8 +107,8 @@ final readonly class PageStatsPanel
     }
 
     /**
-     * The page's address in each language that has its own content. The
-     * default language always counts; another counts only with its own
+     * The page's address in each language that has its own content, the
+     * default language first. The default language always counts; another counts only with its own
      * content file, since otherwise its address shows the default's text.
      *
      * @param Page $page
@@ -120,8 +120,13 @@ final readonly class PageStatsPanel
             return [['code' => '', 'name' => '', 'path' => self::path($page->url())]];
         }
 
+        // The default language first, then the others in Kirby's order (which
+        // follows the language files, so Welsh can come before English)
+        $languages = $this->kirby->languages()->values();
+        usort($languages, static fn ($a, $b): int => (int)$b->isDefault() <=> (int)$a->isDefault());
+
         $addresses = [];
-        foreach ($this->kirby->languages() as $language) {
+        foreach ($languages as $language) {
             $code = $language->code();
             if (!$language->isDefault() && !$page->translation($code)->exists()) {
                 continue;
