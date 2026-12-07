@@ -145,8 +145,14 @@ redirectToFile function, e.g:
 
 ## Sitemap
 
-There is a route set for sitemap.xml to generate a sitemap.  It will ignore all templates in the config field 
-sitemapExclude
+There is a route set for sitemap.xml to generate a sitemap. It leaves out:
+- every template or uri in the config field `sitemapExclude`;
+- members-area pages, and pages flagged noindex;
+- anything robots.txt asks search engines not to fetch (`SeoPolicy::isBlockedForSearchEngines`, using the
+  site's own robots.txt). A sitemap that lists a blocked page makes Search Console report "Indexed, though
+  blocked by robots.txt".
+
+Each URL is listed once, even if two pages share it.
 
 ## Crawlers, attribution and stats: setting up a site
 

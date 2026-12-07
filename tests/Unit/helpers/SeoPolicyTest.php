@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BSBI\WebBase\Tests\Unit\helpers;
 
+use BSBI\WebBase\helpers\RobotsTxtMatcher;
 use BSBI\WebBase\helpers\SeoPolicy;
 use PHPUnit\Framework\TestCase;
 
@@ -94,5 +95,41 @@ final class SeoPolicyTest extends TestCase
         // page 2 at page 1 would hide everything listed after page 1.
         self::assertSame('https://example.org/news?page=3', SeoPolicy::canonicalUrl('https://example.org/news', 3));
         self::assertSame('https://example.org/news', SeoPolicy::canonicalUrl('https://example.org/news', 0));
+    }
+
+    /**
+     * The robots.txt rules bsbi-web serves search engines, in short.
+     */
+    private const string ROBOTS = "User-agent: *\nDisallow: /panel/\nDisallow: /search\$\nDisallow: /search?\n"
+        . "Disallow: /members/\nDisallow: /user-status\$\n\nUser-agent: GPTBot\nDisallow: /\n";
+
+    public function testAPageSearchEnginesMayNotFetchIsLeftOutOfTheSitemap(): void
+    {
+        // bsbi-web: the sitemap listed /search after robots.txt blocked it, and
+        // Search Console reported "Indexed, though blocked by robots.txt".
+        $robots = RobotsTxtMatcher::fromText(self::ROBOTS);
+
+        self::assertTrue(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org/search'));
+        self::assertTrue(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org/members/updates'));
+        self::assertTrue(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org/user-status'));
+    }
+
+    public function testOrdinaryPagesStayInTheSitemap(): void
+    {
+        $robots = RobotsTxtMatcher::fromText(self::ROBOTS);
+
+        self::assertFalse(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org'), 'the home page');
+        self::assertFalse(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org/'));
+        self::assertFalse(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org/search-tips'), '/search$ is only /search');
+        self::assertFalse(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org/members'), '/members/ is below it');
+        self::assertFalse(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org/about'), 'blocked for GPTBot only');
+    }
+
+    public function testASiteInASubfolderIsMatchedOnItsFullPath(): void
+    {
+        $robots = RobotsTxtMatcher::fromText("User-agent: *\nDisallow: /site/search\$\n");
+
+        self::assertTrue(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org/site/search'));
+        self::assertFalse(SeoPolicy::isBlockedForSearchEngines($robots, 'https://example.org/site/about'));
     }
 }

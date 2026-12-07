@@ -167,7 +167,11 @@ return [
                 return $p->isListed() || $p->isInvisible();
             });
             $ignore = kirby()->option('sitemapExclude', ['error']);
-            $content = snippet('sitemap', compact('pages', 'ignore'), true);
+            // The same robots.txt crawlers get (kept, so cheap): the sitemap leaves
+            // out what it blocks for search engines, so the two never disagree
+            $robotsTxt = snippet('robots-txt', [], true);
+            $robots = BSBI\WebBase\helpers\RobotsTxtMatcher::fromText(is_string($robotsTxt) ? $robotsTxt : '');
+            $content = snippet('sitemap', compact('pages', 'ignore', 'robots'), true);
 
             return new Kirby\Cms\Response($content, 'application/xml');
         }
