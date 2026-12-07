@@ -1,6 +1,7 @@
 <?php
 
 use BSBI\WebBase\helpers\KirbyRetrievalException;
+use BSBI\WebBase\helpers\RobotsTxtMatcher;
 use BSBI\WebBase\helpers\SeoPolicy;
 
 ?>
@@ -14,6 +15,11 @@ if (!isset($ignore)) :
     $ignore = [];
 endif;
 
+// The site's robots.txt, when the route supplies it: pages it blocks for search
+// engines are left out (a listed but blocked page is a Search Console warning)
+$robots = isset($robots) && $robots instanceof RobotsTxtMatcher ? $robots : null;
+$listed = [];
+
     foreach ($pages as $p): ?>
         <?php
         // Skip pages excluded by uri or template, members-area pages, and pages
@@ -26,9 +32,14 @@ endif;
             $p->meta_robots()->exists() ? $p->meta_robots()->value() : null,
             $ignore
         )) continue;
+        $url = $p->url();
+        // Each URL once (two pages can share one, e.g. through a route), and
+        // nothing robots.txt asks search engines not to fetch
+        if (isset($listed[$url]) || ($robots !== null && SeoPolicy::isBlockedForSearchEngines($robots, $url))) continue;
+        $listed[$url] = true;
         ?>
         <url>
-            <loc><?= html($p->url()) ?></loc>
+            <loc><?= html($url) ?></loc>
 
             <?php
             // Use the last modified date for accurate crawling signals

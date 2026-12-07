@@ -47,6 +47,24 @@ final class SeoPolicy
     }
 
     /**
+     * Whether robots.txt asks search engines not to fetch a URL, so the sitemap
+     * mustn't list it: a sitemap that lists a blocked page makes Search Console
+     * report "Indexed, though blocked by robots.txt". Search engines follow the
+     * '*' group (or their own, if robots.txt has one), so Googlebot stands for
+     * them; groups for AI crawlers don't count.
+     *
+     * @param RobotsTxtMatcher $robots the site's robots.txt
+     * @param string $url the page's full URL
+     * @return bool
+     */
+    public static function isBlockedForSearchEngines(RobotsTxtMatcher $robots, string $url): bool
+    {
+        $path = parse_url($url, PHP_URL_PATH);
+        $path = is_string($path) && $path !== '' ? $path : '/';
+        return !$robots->isAllowed('Googlebot', $path);
+    }
+
+    /**
      * Decide whether a page's template means it should emit a robots noindex tag.
      *
      * @param string $template the page's intended template name
