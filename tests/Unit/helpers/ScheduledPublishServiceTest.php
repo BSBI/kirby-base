@@ -811,6 +811,36 @@ final class ScheduledPublishServiceTest extends TestCase
         $this->assertCount(0, $this->queueRows());
     }
 
+    public function testAStuckPageDoesNotUseUpARunsGuaranteedProgress(): void
+    {
+        // Every run publishes at least one page whatever the clock says. A
+        // page that fails first must not count as that one, or a stuck page
+        // at the front of the queue would stop everything behind it.
+        $stuck = $this->createDraft('progress-stuck', [], 'strict');
+        $good = $this->createDraft('progress-good');
+        $this->setQueue([
+            $this->entry($stuck, '2026-09-03', '11:00:00'),
+            $this->entry($good, '2026-09-03', '11:00:00'),
+        ]);
+
+        $this->service(null, $this->steppingClock(60.0), 1)->run(self::$now);
+
+        $this->assertTrue($this->refreshed($good)->isListed());
+    }
+
+    public function testAStuckPageInARowDoesNotUseUpARunsGuaranteedProgress(): void
+    {
+        $stuck = $this->createDraft('row-progress-stuck', [], 'strict');
+        $good = $this->createDraft('row-progress-good');
+        $row = $this->entry($stuck, '2026-09-03', '11:00:00');
+        $row['page'] = [$stuck->uuid()->toString(), $good->uuid()->toString()];
+        $this->setQueue([$row]);
+
+        $this->service(null, $this->steppingClock(60.0), 1)->run(self::$now);
+
+        $this->assertTrue($this->refreshed($good)->isListed());
+    }
+
     public function testTheRunLockIsLetGoBeforeTheConfirmationEmails(): void
     {
         // A slow or stuck mail server must not hold the lock, or every

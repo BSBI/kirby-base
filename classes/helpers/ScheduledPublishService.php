@@ -195,7 +195,9 @@ final readonly class ScheduledPublishService
             $publishedCount = 0;
             $stillDue = 0;
             $stuck = 0;
-            $startedAnEntry = false;
+            // Every run publishes at least one page, whatever the clock (or
+            // the memory) says; a page that fails doesn't count.
+            $progressMade = false;
             $historyWritten = false;
             /** @var list<array{0: Page, 1: string}> $emails */
             $emails = [];
@@ -231,15 +233,12 @@ final readonly class ScheduledPublishService
                         continue;
                     }
 
-                    // Every run makes progress: the first due entry always goes,
-                    // whatever the clock (or the memory) says.
-                    if ($startedAnEntry && $this->shouldStop($started)) {
+                    if ($progressMade && $this->shouldStop($started)) {
                         $stillDue++;
                         continue;
                     }
-                    $startedAnEntry = true;
 
-                    [$historyRows, $stopped, $failures] = $this->publishPages($pages, $now, $scheduledBy, $started, $emails);
+                    [$historyRows, $stopped, $failures] = $this->publishPages($pages, $now, $scheduledBy, $started, $emails, $progressMade);
                     $publishedCount += count($historyRows);
 
                     // Save progress entry by entry, so a run that is cut off
@@ -489,25 +488,31 @@ final readonly class ScheduledPublishService
      * @param string $scheduledBy The entry's scheduler user id ('' when unknown)
      * @param float $started When the run started, for the time budget
      * @param list<array{0: Page, 1: string}> $emails Emails to send afterwards (appended to)
+     * @param bool $progressMade Whether this run has published a page yet (set once it has);
+     *                           until then the time and memory checks don't apply
      * @return array{0: array<int, array<string, mixed>>, 1: bool, 2: list<array{0: Page, 1: string}>}
      *         History rows for the pages published, whether the run had to stop
      *         before the entry was finished, and the pages that could not be
      *         published with the reason
      */
-    private function publishPages(Pages $pages, DateTimeImmutable $now, string $scheduledBy, float $started, array &$emails): array
-    {
+    private function publishPages(
+        Pages $pages,
+        DateTimeImmutable $now,
+        string $scheduledBy,
+        float $started,
+        array &$emails,
+        bool &$progressMade
+    ): array {
         $historyRows = [];
         $failures = [];
-        $first = true;
         foreach ($pages as $page) {
             if ($page->isListed()) {
                 $this->log('Page already published: ' . $page->title() . ' at ' . $now->format('Y-m-d H:i:s'));
                 continue;
             }
-            if (!$first && $this->shouldStop($started)) {
+            if ($progressMade && $this->shouldStop($started)) {
                 return [$historyRows, true, $failures];
             }
-            $first = false;
             try {
                 $listed = $this->kirby->impersonate('kirby', fn (): Page => $page->changeStatus('listed'));
                 if (!$listed instanceof Page) {
@@ -528,6 +533,7 @@ final readonly class ScheduledPublishService
                 // It is published: only the Info tab's leftover date is wrong.
                 $this->log('Published ' . $listed->title() . ' but could not clear its schedule fields: ' . $e->getMessage());
             }
+            $progressMade = true;
             $this->log('Published ' . $listed->title() . ' at ' . $now->format('Y-m-d H:i:s'));
             $historyRows[] = [
                 'page' => [$listed->uuid()->toString()],
