@@ -10,7 +10,9 @@ fields:
       page's Info tab) appear here automatically, with the editor who set it
       recorded as its scheduler. A row added here directly has no scheduler
       recorded — its "Scheduled By" column stays blank, and no confirmation
-      email is sent when it publishes.
+      email is sent when it publishes. A page that can't be published (a
+      required field left empty, say) doesn't hold up the others: the
+      Problem column says why, and its scheduler is emailed.
     fields:
       page:
         label: Page(s)
@@ -26,15 +28,26 @@ fields:
         label: Scheduled By
         type: users
         readonly: true
+      publishProblem:
+        label: Problem
+        type: textarea
+        buttons: false
+        readonly: true
+        help: >
+          Filled in when a page in this row could not be published (most
+          often a required field left empty). The row is tried again every
+          five minutes, so fixing the page is enough.
     columns:
       page:
-        width: 2/5
+        width: 2/6
       scheduledPublishDate:
-        width: 1/5
+        width: 1/6
       scheduledPublishTime:
-        width: 1/5
+        width: 1/6
       scheduledBy:
-        width: 1/5
+        width: 1/6
+      publishProblem:
+        width: 1/6
   scheduledPublishHistory:
     type: structure
     label: Recently published (last 30 days)

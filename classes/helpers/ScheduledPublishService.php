@@ -9,12 +9,14 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Kirby\Cms\App;
 use Kirby\Cms\Page;
+use Kirby\Cms\Response;
 use Kirby\Cms\Pages;
 use Kirby\Cms\Structure;
 use Kirby\Cms\StructureObject;
 use Kirby\Content\Content;
 use Kirby\Content\Field;
 use Kirby\Data\Yaml;
+use Kirby\Exception\Exception as KirbyException;
 use Throwable;
 
 /**
@@ -37,6 +39,11 @@ use Throwable;
  * last saved the site" would be actively wrong, since the site object
  * bundles every unrelated setting — so it is left blank: shown blank in the
  * Panel column, and the confirmation email is simply skipped for it.
+ *
+ * A page Kirby refuses to publish (most often a required field left empty)
+ * never stops the others, in its own entry or any other: it is skipped, its
+ * entry stays queued with the reason in its `publishProblem` column, and
+ * the scheduler is emailed once (bsbi-web#855).
  *
  * Options: `scheduledPublish.timezone` (default Europe/London) and
  * `scheduledPublish.token` (when set, the route requires it — see authorise()).
@@ -61,6 +68,13 @@ final readonly class ScheduledPublishService
 
     private const string CONFIRMATION_EMAIL_TEMPLATE = 'scheduled-publish-confirmation';
 
+    private const string FAILED_EMAIL_TEMPLATE = 'scheduled-publish-failed';
+
+    private const string PROBLEM_FIELD = 'publishProblem';
+
+    /** Share of PHP's memory limit after which a run starts no new pages. */
+    private const float MEMORY_CEILING = 0.75;
+
     private const int HISTORY_RETENTION_DAYS = 30;
 
     /** Seconds a run may spend publishing before it stops and leaves the rest for the next run. */
@@ -75,21 +89,28 @@ final readonly class ScheduledPublishService
 
     private float $timeBudget;
 
+    /** @var Closure(): float Share of the memory limit in use, 0 to 1 */
+    private Closure $memoryUse;
+
     /**
      * @param App $kirby The Kirby application (site, options, permissions)
      * @param EmailSender|null $emailService The mailer (defaults to a real one; injectable for tests)
      * @param (Closure(): float)|null $clock Seconds now (defaults to microtime; injectable for tests)
      * @param int|float|null $timeBudget Seconds per run (defaults to the
      *                                   `scheduledPublish.timeBudget` option, else 20)
+     * @param (Closure(): float)|null $memoryUse Share of PHP's memory limit in use
+     *                                           (defaults to the real figure; injectable for tests)
      */
     public function __construct(
         private App $kirby,
         ?EmailSender $emailService = null,
         ?Closure $clock = null,
-        int|float|null $timeBudget = null
+        int|float|null $timeBudget = null,
+        ?Closure $memoryUse = null
     ) {
         $this->emailService = $emailService ?? new EmailService($kirby);
         $this->clock = $clock ?? static fn (): float => microtime(true);
+        $this->memoryUse = $memoryUse ?? self::memoryShareInUse(...);
         $option = $kirby->option('scheduledPublish.timeBudget');
         $this->timeBudget = (float)($timeBudget
             ?? ((is_int($option) || is_float($option)) && $option > 0 ? $option : self::DEFAULT_TIME_BUDGET));
@@ -110,6 +131,25 @@ final readonly class ScheduledPublishService
             return true;
         }
         return is_string($provided) && hash_equals($configured, $provided);
+    }
+
+    /**
+     * Answers a request to the `/scheduled-publish` route: 403 without the
+     * right token, otherwise a run and its report. Never cacheable — a cache
+     * in front of the site (Varnish, a CDN) answering the cron from an
+     * earlier response would mean no run happened at all.
+     *
+     * @param string|null $token The token supplied with the request
+     * @param DateTimeImmutable|null $now The current moment (injectable for tests)
+     * @return Response The plain-text response
+     */
+    public function respond(?string $token, ?DateTimeImmutable $now = null): Response
+    {
+        $headers = ['Cache-Control' => 'no-store, max-age=0'];
+        if (!$this->authorise($token)) {
+            return new Response('Forbidden', 'text/plain', 403, $headers);
+        }
+        return new Response($this->run($now), 'text/plain', 200, $headers);
     }
 
     /**
@@ -154,10 +194,15 @@ final readonly class ScheduledPublishService
 
             $publishedCount = 0;
             $stillDue = 0;
-            $startedAnEntry = false;
+            $stuck = 0;
+            // Every run publishes at least one page, whatever the clock (or
+            // the memory) says; a page that fails doesn't count.
+            $progressMade = false;
             $historyWritten = false;
             /** @var list<array{0: Page, 1: string}> $emails */
             $emails = [];
+            /** @var list<array{0: string, 1: list<array{0: Page, 1: string}>}> $failureEmails */
+            $failureEmails = [];
 
             foreach ($entries as $entry) {
                 try {
@@ -188,15 +233,12 @@ final readonly class ScheduledPublishService
                         continue;
                     }
 
-                    // Every run makes progress: the first due entry always goes,
-                    // whatever the clock says.
-                    if ($startedAnEntry && $this->outOfTime($started)) {
+                    if ($progressMade && $this->shouldStop($started)) {
                         $stillDue++;
                         continue;
                     }
-                    $startedAnEntry = true;
 
-                    [$historyRows, $complete] = $this->publishPages($pages, $now, $scheduledBy, $started, $emails);
+                    [$historyRows, $stopped, $failures] = $this->publishPages($pages, $now, $scheduledBy, $started, $emails, $progressMade);
                     $publishedCount += count($historyRows);
 
                     // Save progress entry by entry, so a run that is cut off
@@ -205,10 +247,20 @@ final readonly class ScheduledPublishService
                         $this->recordHistory($historyRows, $now);
                         $historyWritten = true;
                     }
-                    if ($complete) {
-                        $this->removeResolved([$entry->content()->toArray()]);
-                    } else {
+                    if ($failures !== []) {
+                        // Kept for when it's fixed; the reason goes on its row,
+                        // and the scheduler hears once.
+                        $stuck++;
+                        if ($this->markProblem($entry->content()->toArray(), $this->problemText($failures))) {
+                            $failureEmails[] = [$scheduledBy, $failures];
+                        }
+                        if ($stopped) {
+                            $stillDue++;
+                        }
+                    } elseif ($stopped) {
                         $stillDue++;
+                    } else {
+                        $this->removeResolved([$entry->content()->toArray()]);
                     }
                 } catch (Throwable $e) {
                     // The entry stays queued for retry (only resolved rows are
@@ -222,6 +274,10 @@ final readonly class ScheduledPublishService
                 $this->recordHistory([], $now);
             }
 
+            // The publishing is done: let the next run in before the emails,
+            // so a slow or stuck mail server can't hold the lock (bsbi-web#855).
+            $this->releaseLock($lock);
+
             // Emails last: a slow mail server can't hold up publishing, and
             // one failure doesn't stop the others.
             foreach ($emails as [$page, $scheduledBy]) {
@@ -231,22 +287,79 @@ final readonly class ScheduledPublishService
                     $this->log('Confirmation email failed for ' . $page->title() . ': ' . $e->getMessage());
                 }
             }
+            foreach ($failureEmails as [$scheduledBy, $failures]) {
+                try {
+                    $this->sendFailureEmail($failures, $scheduledBy);
+                } catch (Throwable $e) {
+                    $this->log('Could-not-publish email failed: ' . $e->getMessage());
+                }
+            }
 
             $report = 'Scheduled pages processed. Published ' . $publishedCount . ' pages.';
+            if ($stuck > 0) {
+                $report .= ' ' . $stuck . ' could not be published: see the queue.';
+            }
             if ($stillDue > 0) {
                 $report .= ' ' . $stillDue . ' still due: out of time, the next run carries on.';
-                $this->log('Out of time after ' . rtrim(rtrim(number_format($this->timeBudget, 2, '.', ''), '0'), '.') . 's; ' . $stillDue . ' entr' . ($stillDue === 1 ? 'y' : 'ies') . ' left for the next run');
+                $this->log('Out of time or memory after ' . rtrim(rtrim(number_format(($this->clock)() - $started, 2, '.', ''), '0'), '.') . 's (budget ' . rtrim(rtrim(number_format($this->timeBudget, 2, '.', ''), '0'), '.') . 's); ' . $stillDue . ' entr' . ($stillDue === 1 ? 'y' : 'ies') . ' left for the next run');
             }
             return $report;
         } catch (Throwable $e) {
             $this->log('Error: ' . $e->getMessage() . ' - ' . $e->getTraceAsString());
             return 'Error - see ' . self::LOG_FILE . '.log';
         } finally {
-            if ($lock !== null) {
-                flock($lock, LOCK_UN);
-                fclose($lock);
-            }
+            $this->releaseLock($lock);
         }
+    }
+
+    /**
+     * Lets go of the run lock, if held. Safe to call twice.
+     *
+     * @param resource|null $lock The lock handle (set to null once released)
+     * @param-out null $lock
+     */
+    private function releaseLock(&$lock): void
+    {
+        if ($lock !== null) {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+            $lock = null;
+        }
+    }
+
+    /**
+     * Whether this run should start no more pages: out of time, or close to
+     * PHP's memory limit (a fatal there can't be caught, and would cut the
+     * run off mid-page).
+     *
+     * @param float $started When the run started, from the clock
+     * @return bool
+     */
+    private function shouldStop(float $started): bool
+    {
+        return $this->outOfTime($started) || ($this->memoryUse)() >= self::MEMORY_CEILING;
+    }
+
+    /**
+     * The share of PHP's memory limit in use now (0 when there is no limit).
+     *
+     * @return float
+     */
+    private static function memoryShareInUse(): float
+    {
+        $limit = trim((string)ini_get('memory_limit'));
+        if ($limit === '' || $limit === '-1') {
+            return 0.0;
+        }
+        $bytes = (float)$limit;
+        $unit = strtolower(substr($limit, -1));
+        $bytes *= match ($unit) {
+            'g' => 1024 ** 3,
+            'm' => 1024 ** 2,
+            'k' => 1024,
+            default => 1,
+        };
+        return $bytes > 0 ? memory_get_usage(true) / $bytes : 0.0;
     }
 
     /**
@@ -366,43 +479,61 @@ final readonly class ScheduledPublishService
 
     /**
      * Publishes every not-yet-listed page in a due entry's collection, until
-     * the time budget runs out. Confirmation emails are collected in $emails
-     * and sent after the run's publishing, not here.
+     * the run has to stop (time or memory). A page Kirby refuses to publish
+     * is logged and skipped: it never stops the pages after it. Confirmation
+     * emails are collected in $emails and sent after the run's publishing.
      *
      * @param Pages $pages The entry's pages
      * @param DateTimeImmutable $now The current moment, for the log and history
      * @param string $scheduledBy The entry's scheduler user id ('' when unknown)
      * @param float $started When the run started, for the time budget
      * @param list<array{0: Page, 1: string}> $emails Emails to send afterwards (appended to)
-     * @return array{0: array<int, array<string, mixed>>, 1: bool} History rows for the pages
-     *         published, and whether the whole entry is done
-     * @throws Throwable When a page cannot be published (caller keeps the entry)
+     * @param bool $progressMade Whether this run has published a page yet (set once it has);
+     *                           until then the time and memory checks don't apply
+     * @return array{0: array<int, array<string, mixed>>, 1: bool, 2: list<array{0: Page, 1: string}>}
+     *         History rows for the pages published, whether the run had to stop
+     *         before the entry was finished, and the pages that could not be
+     *         published with the reason
      */
-    private function publishPages(Pages $pages, DateTimeImmutable $now, string $scheduledBy, float $started, array &$emails): array
-    {
+    private function publishPages(
+        Pages $pages,
+        DateTimeImmutable $now,
+        string $scheduledBy,
+        float $started,
+        array &$emails,
+        bool &$progressMade
+    ): array {
         $historyRows = [];
-        $first = true;
-        try {
+        $failures = [];
         foreach ($pages as $page) {
             if ($page->isListed()) {
                 $this->log('Page already published: ' . $page->title() . ' at ' . $now->format('Y-m-d H:i:s'));
                 continue;
             }
-            if (!$first && $this->outOfTime($started)) {
-                return [$historyRows, false];
+            if ($progressMade && $this->shouldStop($started)) {
+                return [$historyRows, true, $failures];
             }
-            $first = false;
-            $listed = $this->kirby->impersonate('kirby', function () use ($page): Page {
-                $listed = $page->changeStatus('listed');
-                $this->clearPageScheduleFields($listed);
-                return $listed;
-            });
-            if (!$listed instanceof Page) {
-                // impersonate()'s return type is declared `mixed` (it also
-                // accepts callbacks with other return shapes); this one
-                // always returns Page — asserted for PHPStan and as a guard.
-                throw new \LogicException('changeStatus() did not return a Page');
+            try {
+                $listed = $this->kirby->impersonate('kirby', fn (): Page => $page->changeStatus('listed'));
+                if (!$listed instanceof Page) {
+                    // impersonate()'s return type is declared `mixed` (it also
+                    // accepts callbacks with other return shapes); this one
+                    // always returns Page — asserted for PHPStan and as a guard.
+                    throw new \LogicException('changeStatus() did not return a Page');
+                }
+            } catch (Throwable $e) {
+                $reason = $this->reason($e);
+                $this->log('Could not publish ' . $page->title() . ': ' . $reason);
+                $failures[] = [$page, $reason];
+                continue;
             }
+            try {
+                $this->kirby->impersonate('kirby', fn () => $this->clearPageScheduleFields($listed));
+            } catch (Throwable $e) {
+                // It is published: only the Info tab's leftover date is wrong.
+                $this->log('Published ' . $listed->title() . ' but could not clear its schedule fields: ' . $e->getMessage());
+            }
+            $progressMade = true;
             $this->log('Published ' . $listed->title() . ' at ' . $now->format('Y-m-d H:i:s'));
             $historyRows[] = [
                 'page' => [$listed->uuid()->toString()],
@@ -412,15 +543,127 @@ final readonly class ScheduledPublishService
             ];
             $emails[] = [$listed, $scheduledBy];
         }
-        } catch (Throwable $e) {
-            // Keep the history of the pages that did publish before rethrowing,
-            // or they'd never get a row: next run sees them already listed.
-            if ($historyRows !== []) {
-                $this->recordHistory($historyRows, $now);
+        return [$historyRows, false, $failures];
+    }
+
+    /**
+     * Why a page could not be published, in an editor's words where Kirby
+     * gives them: "The page has errors and cannot be published: Summary
+     * (Please enter something)".
+     *
+     * @param Throwable $e The failure
+     * @return string One line
+     */
+    private function reason(Throwable $e): string
+    {
+        $reason = $e->getMessage();
+        if ($e instanceof KirbyException) {
+            $fields = [];
+            foreach ($e->getDetails() as $name => $detail) {
+                if (!is_array($detail)) {
+                    continue;
+                }
+                $label = is_string($detail['label'] ?? null) ? $detail['label'] : (string)$name;
+                $messages = is_array($detail['message'] ?? null) ? array_filter($detail['message'], is_string(...)) : [];
+                $fields[] = $label . ($messages !== [] ? ' (' . implode(', ', $messages) . ')' : '');
             }
-            throw $e;
+            if ($fields !== []) {
+                $reason .= ': ' . implode('; ', $fields);
+            }
         }
-        return [$historyRows, true];
+        return (string)preg_replace('/\s+/', ' ', $reason);
+    }
+
+    /**
+     * The text for an entry's `publishProblem` column.
+     *
+     * @param list<array{0: Page, 1: string}> $failures Pages that could not be published, with why
+     * @return string
+     */
+    private function problemText(array $failures): string
+    {
+        $lines = [];
+        foreach ($failures as [$page, $reason]) {
+            $lines[] = $page->title() . ': ' . $reason;
+        }
+        return implode(' | ', $lines);
+    }
+
+    /**
+     * Writes the reason an entry is stuck onto its queue row (re-reading the
+     * queue first, as removeResolved() does). Returns whether the reason is
+     * new, so the scheduler is emailed once, not every five minutes. A
+     * rescheduled row (new date or time) starts afresh without it.
+     *
+     * @param array<string, mixed> $row The entry's row, as read this run
+     * @param string $problem Why it is stuck
+     * @return bool True when the row's reason changed
+     */
+    private function markProblem(array $row, string $problem): bool
+    {
+        if ($this->arrayFieldValue($row, self::PROBLEM_FIELD) === $problem) {
+            return false;
+        }
+        $entries = $this->queueEntries();
+        if ($entries === null) {
+            return false;
+        }
+        $rows = [];
+        $changed = false;
+        foreach ($entries as $entry) {
+            $current = $entry->content()->toArray();
+            if (!$changed && $current === $row) {
+                $current[strtolower(self::PROBLEM_FIELD)] = $problem;
+                $changed = true;
+            }
+            $rows[] = $current;
+        }
+        if ($changed) {
+            $this->writeQueue($rows);
+        }
+        return $changed;
+    }
+
+    /**
+     * Tells the scheduler that pages they scheduled could not be published,
+     * and why, with a link to each in the Panel. Best-effort, like the
+     * confirmation email; silently skipped when no scheduler is known.
+     *
+     * @param list<array{0: Page, 1: string}> $failures Pages that could not be published, with why
+     * @param string $scheduledBy The scheduler's user id ('' when unknown)
+     */
+    private function sendFailureEmail(array $failures, string $scheduledBy): void
+    {
+        if ($scheduledBy === '') {
+            return;
+        }
+        $user = $this->kirby->users()->findByKey($scheduledBy);
+        $email = $user?->email();
+        $from = $this->kirby->option('defaultEmail');
+        if ($email === null || $email === '' || !is_string($from) || $from === '') {
+            $this->log('No could-not-publish email: no address for scheduler ' . $scheduledBy . ', or no defaultEmail option');
+            return;
+        }
+
+        $pages = [];
+        foreach ($failures as [$page, $reason]) {
+            $pages[] = [
+                'title' => (string)$page->title(),
+                'problem' => $reason,
+                'panelUrl' => $page->panel()->url(),
+            ];
+        }
+        $sent = $this->emailService->send(
+            template: self::FAILED_EMAIL_TEMPLATE,
+            from: $from,
+            replyTo: $from,
+            to: $email,
+            subject: 'Your scheduled page could not be published: ' . $pages[0]['title'],
+            data: ['pages' => $pages],
+        );
+        if (!$sent) {
+            $this->log('Could-not-publish email not sent for ' . $pages[0]['title'] . ' (to ' . $email . ')');
+        }
     }
 
     /**

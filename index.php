@@ -164,6 +164,8 @@ $pluginConfig = [
         'emails/form-notification.text' => __DIR__ . '/templates/emails/form-notification.text.php',
         'emails/password-reset-by-admin.html' => __DIR__ . '/templates/emails/password-reset-by-admin.html.php',
         'emails/password-reset-by-admin.text' => __DIR__ . '/templates/emails/password-reset-by-admin.text.php',
+        'emails/scheduled-publish-failed.html' => __DIR__ . '/templates/emails/scheduled-publish-failed.html.php',
+        'emails/scheduled-publish-failed.text' => __DIR__ . '/templates/emails/scheduled-publish-failed.text.php',
         'search_log' => __DIR__ . '/templates/search_log.php',
     ],
     'controllers' => [
