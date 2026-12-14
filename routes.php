@@ -142,14 +142,8 @@ return [
                 $query = get('token');
                 $token = is_string($query) ? $query : null;
             }
-            if (!$service->authorise($token)) {
-                return new Kirby\Cms\Response('Forbidden', 'text/plain', 403);
-            }
-            return new Kirby\Cms\Response(
-                $service->run(),
-                'text/plain',
-                200
-            );
+            // Never cached, so every cron hit is a real run (bsbi-web#855).
+            return $service->respond($token);
         }
     ],
     [

@@ -57,6 +57,15 @@ final class ScheduledPublishServiceTest extends TestCase
             'options' => [
                 'defaultEmail' => 'noreply@example.org',
             ],
+            // A required field: a draft that leaves it empty cannot be
+            // published, as Kirby refuses to list a page with errors.
+            'blueprints' => [
+                'pages/strict' => [
+                    'fields' => [
+                        'summary' => ['type' => 'text', 'label' => 'Summary', 'required' => true],
+                    ],
+                ],
+            ],
         ]);
 
         self::$now = new DateTimeImmutable('2026-09-03 12:00:00', new DateTimeZone('Europe/London'));
@@ -695,6 +704,181 @@ final class ScheduledPublishServiceTest extends TestCase
         $this->assertStringContainsString('points at no page', $log);
     }
 
+    // ── bsbi-web#855 (again): a page that can't be published ─────────────
+
+    public function testAPageThatCannotBePublishedDoesNotStopTheRestOfItsEntry(): void
+    {
+        // Thirteen stories picked in one site-tab row, the fifth missing a
+        // required field: Kirby refuses to list it. The other twelve still go.
+        $pages = [];
+        for ($i = 1; $i <= 13; $i++) {
+            $pages[] = $i === 5
+                ? $this->createDraft('row-story-' . $i, [], 'strict')
+                : $this->createDraft('row-story-' . $i);
+        }
+        $row = $this->entry($pages[0], '2026-09-03', '11:00:00');
+        $row['page'] = array_map(fn (Page $page): string => $page->uuid()->toString(), $pages);
+        $this->setQueue([$row]);
+
+        $result = $this->service()->run(self::$now);
+
+        foreach ($pages as $i => $page) {
+            $this->assertSame($i !== 4, $this->refreshed($page)->isListed(), 'story ' . ($i + 1));
+        }
+        $this->assertStringContainsString('Published 12', $result);
+        $this->assertStringNotContainsString('out of time', $result);
+        $this->assertCount(1, $this->queueRows(), 'kept, so it publishes once fixed');
+        $log = (string)file_get_contents(self::$kirby->root('logs') . '/scheduledPublish.log');
+        $this->assertStringContainsString('Could not publish row-story-5', $log);
+        $this->assertStringContainsString('Summary', $log);
+    }
+
+    public function testAPageThatCannotBePublishedDoesNotStopTheOtherEntries(): void
+    {
+        $rows = [];
+        $pages = [];
+        for ($i = 1; $i <= 13; $i++) {
+            $pages[] = $page = $i === 1
+                ? $this->createDraft('single-story-' . $i, [], 'strict')
+                : $this->createDraft('single-story-' . $i);
+            $rows[] = $this->entry($page, '2026-09-03', '11:00:00');
+        }
+        $this->setQueue($rows);
+
+        $result = $this->service()->run(self::$now);
+
+        $this->assertFalse($this->refreshed($pages[0])->isListed());
+        for ($i = 1; $i < 13; $i++) {
+            $this->assertTrue($this->refreshed($pages[$i])->isListed(), 'story ' . ($i + 1));
+        }
+        $this->assertStringContainsString('Published 12', $result);
+        $this->assertCount(1, $this->queueRows());
+    }
+
+    public function testThePageThatCannotBePublishedShowsWhyOnItsQueueRow(): void
+    {
+        $page = $this->createDraft('why-story', [], 'strict');
+        $this->setQueue([$this->entry($page, '2026-09-03', '11:00:00', 'editor-a')]);
+
+        $this->service($this->createStub(EmailSender::class))->run(self::$now);
+
+        $rows = $this->queueRows();
+        $this->assertCount(1, $rows);
+        $problem = $this->rowValue($rows[0], 'publishProblem');
+        $this->assertStringContainsString('why-story', $problem);
+        $this->assertStringContainsString('Summary', $problem);
+    }
+
+    public function testTheSchedulerIsEmailedOnceWhenTheirPageCannotBePublished(): void
+    {
+        $page = $this->createDraft('tell-story', [], 'strict');
+        $this->setQueue([$this->entry($page, '2026-09-03', '11:00:00', 'editor-a')]);
+
+        $sent = [];
+        $emailService = $this->createStub(EmailSender::class);
+        $emailService->method('send')->willReturnCallback(
+            function (string $template, string $from, string $replyTo, string $to, string $subject, array $data) use (&$sent): bool {
+                $sent[] = [$template, $to, $data];
+                return true;
+            }
+        );
+
+        // Every five minutes the run tries again; the editor hears once.
+        $this->service($emailService)->run(self::$now);
+        $this->service($emailService)->run(self::$now->modify('+5 minutes'));
+        $this->service($emailService)->run(self::$now->modify('+10 minutes'));
+
+        $this->assertCount(1, $sent);
+        [$template, $to, $data] = $sent[0];
+        $this->assertSame('scheduled-publish-failed', $template);
+        $this->assertSame('editor-a@example.org', $to);
+        $this->assertIsArray($data['pages']);
+        $this->assertSame('tell-story', $data['pages'][0]['title']);
+        $this->assertStringContainsString('Summary', $data['pages'][0]['problem']);
+    }
+
+    public function testOnceFixedTheStuckPageGoesOnTheNextRun(): void
+    {
+        $page = $this->createDraft('fixed-story', [], 'strict');
+        $this->setQueue([$this->entry($page, '2026-09-03', '11:00:00')]);
+        $this->service()->run(self::$now);
+        $this->assertFalse($this->refreshed($page)->isListed());
+
+        self::$kirby->impersonate('kirby', fn () => $this->refreshed($page)->update(['summary' => 'Now filled in']));
+        $this->service()->run(self::$now->modify('+5 minutes'));
+
+        $this->assertTrue($this->refreshed($page)->isListed());
+        $this->assertCount(0, $this->queueRows());
+    }
+
+    public function testTheRunLockIsLetGoBeforeTheConfirmationEmails(): void
+    {
+        // A slow or stuck mail server must not hold the lock, or every
+        // following run reports "already running" and publishes nothing.
+        $first = $this->createDraft('lock-email-first');
+        $later = $this->createDraft('lock-email-later');
+        $this->setQueue([
+            $this->entry($first, '2026-09-03', '11:00:00', 'editor-a'),
+            $this->entry($later, '2026-09-03', '11:30:00'),
+        ]);
+
+        $nested = '';
+        $emailService = $this->createStub(EmailSender::class);
+        $emailService->method('send')->willReturnCallback(function () use (&$nested): bool {
+            // The next cron fires while this email is still sending.
+            $nested = $this->service($this->createStub(EmailSender::class))->run(self::$now->modify('+35 minutes'));
+            return true;
+        });
+
+        $this->service($emailService)->run(self::$now->modify('-25 minutes'));
+
+        $this->assertStringNotContainsString('already running', $nested);
+        $this->assertTrue($this->refreshed($later)->isListed());
+    }
+
+    public function testARunStopsBeforeItRunsOutOfMemoryAndTheNextCarriesOn(): void
+    {
+        $pages = [];
+        $rows = [];
+        for ($i = 1; $i <= 3; $i++) {
+            $pages[] = $page = $this->createDraft('memory-story-' . $i);
+            $rows[] = $this->entry($page, '2026-09-03', '11:00:00');
+        }
+        $this->setQueue($rows);
+
+        // Memory is nearly used up from the start: one page per run.
+        $nearlyFull = static fn (): float => 0.9;
+        $result = (new ScheduledPublishService(self::$kirby, null, null, null, $nearlyFull))->run(self::$now);
+
+        $this->assertStringContainsString('Published 1', $result);
+        $this->assertStringContainsString('2 still due', $result);
+        $this->assertCount(2, $this->queueRows());
+
+        (new ScheduledPublishService(self::$kirby, null, null, null, $nearlyFull))->run(self::$now);
+        (new ScheduledPublishService(self::$kirby, null, null, null, $nearlyFull))->run(self::$now);
+        foreach ($pages as $page) {
+            $this->assertTrue($this->refreshed($page)->isListed());
+        }
+    }
+
+    public function testTheRouteResponseIsNeverCached(): void
+    {
+        // A cache in front of the site (Varnish, a CDN) answering the cron
+        // from an earlier response would mean no run happens at all.
+        $response = $this->service()->respond(null, self::$now);
+        $this->assertSame(200, $response->code());
+        $this->assertSame('no-store, max-age=0', $response->headers()['Cache-Control'] ?? null);
+
+        self::$kirby->extend(['options' => ['scheduledPublish.token' => 'secret']]);
+        try {
+            $refused = (new ScheduledPublishService(self::$kirby))->respond('wrong', self::$now);
+        } finally {
+            self::$kirby->extend(['options' => ['scheduledPublish.token' => null]]);
+        }
+        $this->assertSame(403, $refused->code());
+        $this->assertSame('no-store, max-age=0', $refused->headers()['Cache-Control'] ?? null);
+    }
+
     /**
      * A clock that moves forward by $step seconds every time it is read.
      */
@@ -717,15 +901,16 @@ final class ScheduledPublishServiceTest extends TestCase
      *
      * @param string $slug The page slug
      * @param array<string, string> $content Extra content fields
+     * @param string $template The page template (`strict` has a required field)
      * @return Page The created draft
      */
-    private function createDraft(string $slug, array $content = []): Page
+    private function createDraft(string $slug, array $content = [], string $template = 'default'): Page
     {
         return self::$kirby->impersonate(
             'kirby',
             fn (): Page => self::$kirby->site()->createChild([
                 'slug' => $slug,
-                'template' => 'default',
+                'template' => $template,
                 'content' => ['title' => $slug] + $content,
             ])
         );
