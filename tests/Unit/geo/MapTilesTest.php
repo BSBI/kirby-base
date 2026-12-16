@@ -7,6 +7,7 @@ namespace BSBI\WebBase\Tests\Unit\geo;
 use BSBI\WebBase\geo\MapBounds;
 use BSBI\WebBase\geo\MapTiles;
 use BSBI\WebBase\Testing\KirbyTestEnvironment;
+use Kirby\Cms\App;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -38,14 +39,30 @@ final class MapTilesTest extends TestCase
         self::assertSame([MapTiles::LAYER_SATELLITE], array_column((new MapTiles())->layers(), 'id'));
     }
 
+    /** @var array<string, App> one App per set of options, booted before any test runs */
+    private static array $apps = [];
+
+    /**
+     * Booting Kirby registers global error handlers, which PHPUnit reports as risky
+     * inside a test: boot up front (kirby-base CLAUDE.md, "Shared test support").
+     */
+    public static function setUpBeforeClass(): void
+    {
+        self::$apps = [
+            'own' => KirbyTestEnvironment::boot('kirby-base-map-tiles', [
+                'maps.mapboxToken' => 'pk.own',
+                'sylvainjule.locator.mapbox.token' => 'pk.locator',
+            ]),
+            'locator' => KirbyTestEnvironment::boot('kirby-base-map-tiles', ['sylvainjule.locator.mapbox.token' => 'pk.locator']),
+            'none' => KirbyTestEnvironment::boot('kirby-base-map-tiles'),
+        ];
+    }
+
     public function testTheTokenComesFromTheMapsOptionElseBsbiWebsLocatorOption(): void
     {
-        $own = KirbyTestEnvironment::boot('kirby-base-map-tiles', ['maps.mapboxToken' => 'pk.own', 'sylvainjule.locator.mapbox.token' => 'pk.locator']);
-        self::assertSame('pk.own', MapTiles::fromOptions($own)->layers()[0]['options']['accessToken']);
-        $locator = KirbyTestEnvironment::boot('kirby-base-map-tiles', ['sylvainjule.locator.mapbox.token' => 'pk.locator']);
-        self::assertSame('pk.locator', MapTiles::fromOptions($locator)->layers()[0]['options']['accessToken']);
-        $none = KirbyTestEnvironment::boot('kirby-base-map-tiles');
-        self::assertCount(1, MapTiles::fromOptions($none)->layers());
+        self::assertSame('pk.own', MapTiles::fromOptions(self::$apps['own'])->layers()[0]['options']['accessToken']);
+        self::assertSame('pk.locator', MapTiles::fromOptions(self::$apps['locator'])->layers()[0]['options']['accessToken']);
+        self::assertCount(1, MapTiles::fromOptions(self::$apps['none'])->layers());
     }
 
     public function testTheBoundsAreBsbiWebs(): void

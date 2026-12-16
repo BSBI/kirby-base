@@ -45,7 +45,8 @@ final readonly class BsbiDatabasePostcodeLookup implements PostcodeLocator, Post
             ]);
             $response = @file_get_contents($url, false, $context);
             if ($response === false) {
-                throw new KirbyRetrievalException("Error: Could not retrieve data from the URL: $url");
+                // not the URL: it holds the postcode, and a full Eircode identifies one address
+                throw new KirbyRetrievalException('Error: Could not retrieve data from the BSBI database postcode API');
             }
             return $response;
         };

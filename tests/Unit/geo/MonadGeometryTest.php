@@ -60,8 +60,8 @@ final class MonadGeometryTest extends TestCase
         $ring = MonadGeometry::fromKey('N1234')->ring();
         [$lon, $lat] = MonadGeometry::fromKey('N1234')->centre();
 
-        $lons = array_column($ring, 0);
-        $lats = array_column($ring, 1);
+        $lons = [$ring[0][0], $ring[1][0], $ring[2][0], $ring[3][0]];
+        $lats = [$ring[0][1], $ring[1][1], $ring[2][1], $ring[3][1]];
         self::assertGreaterThan(min($lons), $lon);
         self::assertLessThan(max($lons), $lon);
         self::assertGreaterThan(min($lats), $lat);
