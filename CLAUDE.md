@@ -83,6 +83,9 @@ token lives in a gitignored `site/config/fathom.php` — see `documentation/fath
 - **Cloudflare crawler figures:** what crawlers fetch, and how often against robots.txt, in the Stats area
 (`CloudflareClient`, `CrawlerTrafficReport`, `RobotsTxtMatcher`, `bin/cloudflare-crawler-snapshot.php`, daily cron);
 token in a gitignored `site/config/cloudflare.php` — see `documentation/cloudflare.md`.
+- **Geography:** grid references (`GridProjection`, `GridReference`, `TetradGeometry`, `MonadGeometry`), postcode and
+Eircode locations (`ChainedPostcodeLocator`), and Leaflet map settings (`MapTiles`, `MapBounds`) in `classes/geo/` —
+see `documentation/geography.md`. Additive: `GeoHelper` is unchanged.
 - **Image handling:** Responsive images with srcset generation, WebP conversion, and image bank support
 
 ## Making changes
